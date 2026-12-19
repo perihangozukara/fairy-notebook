@@ -5,7 +5,18 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
-## Bu sürümde (1.0.0) neler var
+## 1.1.0'da yeni
+- Seçim menüsü (Sil, Çoğalt, Kopyala, Öne, Arkaya) iPad'de dokunuşla çalışıyor
+- **Otomatik şekiller:** çizimin sonunda kalemi bekletince daire, dikdörtgen, üçgen, kalp, yıldız, baklava ya da düz çizgi
+- **Klavyeyle yazı (T):** arka plansız; sayfada dokunduğun yerde yazarsın; renk ve boyut
+- **Yatay sayfa:** defter ve ajandalar dikey ya da yatay olabilir (PDF'te A4 yatay)
+- **Sadece aylık ajanda:** her ay tek, geniş sayfa; günlerin içinde kısa notlar için çizgiler; günlük sayfa isteğe bağlı
+- **Etiketler:** 7 biçim (etiket, hap, kurdele, bayrak, konuşma balonu, rozet, damga), 12 renk, 18 hazır etiket
+- **Yapışkan notlar:** 8 tür (klasik, çizgili, kareli, kart, yırtık, raptiyeli, bantlı, yuvarlak), 10 renk
+- 8 yeni sticker (Günlük paketi)
+- El aracındayken kalemle boş yere yazınca kaleme geçer; seçili yazılı nota dokununca klavye açılır
+
+## 1.0.0'da neler var
 
 ### Defterler
 - Çizgili, kareli, noktalı, boş, Cornell ve yapılacaklar sayfaları

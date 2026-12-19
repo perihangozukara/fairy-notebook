@@ -87,27 +87,34 @@ export function newPage(template, extra = {}) {
   return { id: uid(), template, w: PAGE_W, h: PAGE_H, strokes: [], items: [], ...extra };
 }
 
-export function newNotebook({ title, cover, defaultTemplate = 'lined', paper = 'white', pages = 1 }) {
+// Defterin yönüne göre sayfa (dikey: 1000×1414, yatay: 1414×1000)
+export const dimsFor = (nb) => (nb?.orient === 'landscape' ? { w: PAGE_H, h: PAGE_W } : { w: PAGE_W, h: PAGE_H });
+export function newPageFor(nb, template, extra = {}) { return newPage(template, { ...dimsFor(nb), ...extra }); }
+
+export function newNotebook({ title, cover, defaultTemplate = 'lined', paper = 'white', pages = 1, orient = 'portrait' }) {
   const nb = {
     id: uid(), kind: 'notebook', title: title || 'Yeni defter', cover: cover || COVER_COLORS[0],
-    defaultTemplate, paper, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
+    defaultTemplate, paper, orient, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
   };
   const pageObjs = [];
-  for (let i = 0; i < pages; i++) pageObjs.push(newPage(defaultTemplate));
+  for (let i = 0; i < pages; i++) pageObjs.push(newPageFor(nb, defaultTemplate));
   nb.pageIds = pageObjs.map((p) => p.id);
   return { nb, pages: pageObjs };
 }
 
 // Ajanda üretici: yılı seç, bütün sayfalar oluşsun
-export function newPlanner({ title, cover, year, weekStart = 1, weekly = true, daily = false, notes = 6, paper = 'white' }) {
+// layout: 'classic' (yıllık + aylık + haftalık) ya da 'monthly' (her ay tek geniş sayfa)
+export function newPlanner({ title, cover, year, weekStart = 1, weekly = true, daily = false, notes = 6, paper = 'white', orient = 'portrait', layout = 'classic', goals = true }) {
   const nb = {
     id: uid(), kind: 'planner', title: title || (year + ' Ajandam'), cover: cover || COVER_COLORS[0],
-    defaultTemplate: 'dot', paper, year, weekStart, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
+    defaultTemplate: 'dot', paper, year, weekStart, orient, layout, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
   };
+  if (layout === 'monthly') weekly = false;
+  const newPage = (t, extra) => newPageFor(nb, t, extra);
   const pages = [];
   pages.push(newPage('p-cover', { meta: { year } }));
   pages.push(newPage('p-year', { meta: { year } }));
-  pages.push(newPage('p-goals', { meta: { year } }));
+  if (goals) pages.push(newPage('p-goals', { meta: { year } }));
   const seenWeeks = new Set();
   for (let m = 0; m < 12; m++) {
     pages.push(newPage('p-month', { meta: { year, month: m } }));

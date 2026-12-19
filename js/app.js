@@ -6,7 +6,7 @@ import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } 
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 class App {
   constructor() {
@@ -99,7 +99,7 @@ class App {
   }
 
   async newNotebookDialog() {
-    const st = { cover: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)], tpl: 'lined', paper: 'white' };
+    const st = { cover: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)], tpl: 'lined', paper: 'white', orient: 'portrait' };
     const body = el(`<form class="form" onsubmit="return false">
       <label>Defter adı <input name="title" placeholder="Örn. Ders notları" maxlength="60"></label>
       <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
@@ -107,6 +107,8 @@ class App {
       <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button type="button" class="tpl ${t.id === st.tpl ? 'on' : ''}" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
       <div class="lbl">Kâğıt rengi</div>
       <div class="seg">${Object.entries(PAPER_COLORS).map(([k, v]) => `<button type="button" data-paper="${k}" class="${k === st.paper ? 'on' : ''}">${v.name}</button>`).join('')}</div>
+      <div class="lbl">Sayfa yönü</div>
+      <div class="orient"><button type="button" data-or="portrait" class="on"><i style="width:28px;height:40px"></i>Dikey</button><button type="button" data-or="landscape"><i style="width:40px;height:28px"></i>Yatay</button></div>
     </form>`);
     const drawTpls = () => body.querySelectorAll('.tpl canvas').forEach((c, i) => { const ctx = c.getContext('2d'); ctx.setTransform(0.09, 0, 0, 0.09, 0, 0); drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, { paper: st.paper }); });
     drawTpls();
@@ -115,10 +117,11 @@ class App {
       const t = e.target.closest('[data-tpl]'); const p = e.target.closest('[data-paper]');
       if (t) { st.tpl = t.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach((x) => x.classList.toggle('on', x === t)); }
       if (p) { st.paper = p.dataset.paper; body.querySelectorAll('[data-paper]').forEach((x) => x.classList.toggle('on', x === p)); drawTpls(); }
+      const o = e.target.closest('[data-or]'); if (o) { st.orient = o.dataset.or; body.querySelectorAll('[data-or]').forEach((x) => x.classList.toggle('on', x === o)); }
     });
     const ok = await dialog({ title: 'Yeni defter', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Oluştur', value: true, primary: true }] });
     if (!ok) return;
-    const { nb, pages } = newNotebook({ title: body.querySelector('[name=title]').value.trim() || 'Yeni defter', cover: st.cover, defaultTemplate: st.tpl, paper: st.paper, pages: 3 });
+    const { nb, pages } = newNotebook({ title: body.querySelector('[name=title]').value.trim() || 'Yeni defter', cover: st.cover, defaultTemplate: st.tpl, paper: st.paper, pages: 3, orient: st.orient });
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
     await this.editor.open(nb, pages, 0);
@@ -127,17 +130,24 @@ class App {
   async newPlannerDialog() {
     const now = new Date();
     const defYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
-    const st = { cover: '#b9a7f5', paper: 'white' };
+    const st = { cover: '#b9a7f5', paper: 'white', orient: 'portrait', layout: 'classic' };
     const years = [defYear - 1, defYear, defYear + 1, defYear + 2];
     const body = el(`<form class="form" onsubmit="return false">
       <label>Ajanda adı <input name="title" placeholder="${defYear} Ajandam" maxlength="60"></label>
       <label>Yıl <select name="year">${years.map((y) => `<option ${y === defYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+      <div class="lbl">Ajanda düzeni</div>
+      <div class="layout-cards">
+        <button type="button" data-lay="classic" class="on"><b>Klasik</b><small>Yıllık bakış, 12 ay, haftalık sayfalar. Günlük sayfayı istediğin gün eklersin.</small></button>
+        <button type="button" data-lay="monthly"><b>Sadece aylık</b><small>Her ay tek, geniş sayfa: hangi günde ne var, kısaca yazarsın. Günlük sayfa isteğe bağlı.</small></button>
+      </div>
+      <div class="lbl">Sayfa yönü</div>
+      <div class="orient"><button type="button" data-or="portrait" class="on"><i style="width:28px;height:40px"></i>Dikey</button><button type="button" data-or="landscape"><i style="width:40px;height:28px"></i>Yatay</button></div>
       <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
       <div class="lbl">İçinde olacaklar</div>
       <div class="checks">
-        <label class="chk"><input type="checkbox" checked disabled> Kapak, yıllık bakış, yıllık hedefler</label>
-        <label class="chk"><input type="checkbox" checked disabled> 12 aylık takvim (resmî tatiller işaretli)</label>
-        <label class="chk"><input type="checkbox" name="weekly" checked> Haftalık sayfalar (yaklaşık 53 sayfa)</label>
+        <label class="chk"><input type="checkbox" checked disabled> Kapak, yıllık bakış ve 12 aylık takvim (resmî tatiller işaretli)</label>
+        <label class="chk"><input type="checkbox" name="goals" checked> Yıllık hedefler sayfası</label>
+        <label class="chk weekly-row"><input type="checkbox" name="weekly" checked> Haftalık sayfalar (yaklaşık 53 sayfa)</label>
         <label class="chk"><input type="checkbox" name="daily"> Bütün günlük sayfalar (365 sayfa)</label>
         <small class="muted">Günlük sayfaları baştan eklemezsen de olur: takvimde bir güne dokununca o günün sayfası oluşur.</small>
       </div>
@@ -150,7 +160,16 @@ class App {
     const note = () => { const y = +body.querySelector('[name=year]').value; body.querySelector('.yrnote').textContent = hasReligiousData(y) ? '' : `Not: ${y} için dinî bayram tarihleri henüz uygulamada yok; sabit resmî tatiller işaretlenir.`; };
     note(); body.querySelector('[name=year]').addEventListener('change', note);
     this.bindCover(body, st);
-    body.addEventListener('click', (e) => { const b = e.target.closest('[data-ws]'); if (b) { ws = +b.dataset.ws; body.querySelectorAll('[data-ws]').forEach((x) => x.classList.toggle('on', x === b)); } });
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ws]'); if (b) { ws = +b.dataset.ws; body.querySelectorAll('[data-ws]').forEach((x) => x.classList.toggle('on', x === b)); }
+      const o = e.target.closest('[data-or]'); if (o) { st.orient = o.dataset.or; body.querySelectorAll('[data-or]').forEach((x) => x.classList.toggle('on', x === o)); }
+      const l = e.target.closest('[data-lay]');
+      if (l) {
+        st.layout = l.dataset.lay; body.querySelectorAll('[data-lay]').forEach((x) => x.classList.toggle('on', x === l));
+        body.querySelector('.weekly-row').style.display = st.layout === 'monthly' ? 'none' : '';
+        if (st.layout === 'monthly' && st.orient === 'portrait') { st.orient = 'landscape'; body.querySelectorAll('[data-or]').forEach((x) => x.classList.toggle('on', x.dataset.or === 'landscape')); }
+      }
+    });
     const ok = await dialog({ title: 'Yeni ajanda', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Ajandayı oluştur', value: true, primary: true }] });
     if (!ok) return;
     const year = +body.querySelector('[name=year]').value;
@@ -158,6 +177,7 @@ class App {
       title: body.querySelector('[name=title]').value.trim() || `${year} Ajandam`, cover: st.cover, year, weekStart: ws,
       weekly: body.querySelector('[name=weekly]').checked, daily: body.querySelector('[name=daily]').checked,
       notes: Math.max(0, Math.min(50, +body.querySelector('[name=notes]').value || 0)), paper: st.paper,
+      orient: st.orient, layout: st.layout, goals: body.querySelector('[name=goals]').checked,
     });
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
@@ -278,11 +298,14 @@ class App {
       <li><b>Apple Pencil ile yaz, parmakla gez:</b> bir parmakla kaydır, iki parmakla yakınlaştır.</li>
       <li><b>İki parmakla dokun:</b> geri al. <b>Üç parmakla dokun:</b> yinele.</li>
       <li><b>Sayfa değiştir:</b> sayfa ekrana sığmışken parmağınla hızlıca sağa/sola kaydır ya da alttaki oklar.</li>
-      <li><b>Düz çizgi:</b> çizerken kalemi sonda yarım saniye bekletirsen çizgi dümdüz olur.</li>
+      <li><b>Düz çizgi ve şekiller:</b> çizimin sonunda kalemi yarım saniye beklet. Çizgi dümdüz olur; daire, dikdörtgen, üçgen, kalp, yıldız ve baklava düzgün şekle dönüşür.</li>
+      <li><b>Klavyeyle yazı:</b> T aracını seç, sayfada yazmak istediğin yere dokun. Arka planı yoktur; seçince renk ve boyut değişir.</li>
+      <li><b>El aracındayken</b> Apple Pencil ile boş bir yere yazmaya başlarsan kendiliğinden kaleme geçer.</li>
+      <li><b>Etiketler:</b> etiket düğmesinde 7 biçim, 12 renk ve hazır etiketler (ÖNEMLİ, TOPLANTI, DOĞUM GÜNÜ…) var.</li>
       <li><b>Karalayarak sil:</b> bir yazının üzerine zikzak çiz, yazı silinir.</li>
       <li><b>Güzel yazma:</b> Kement ile yazıyı seç → <b>Güzelleştir</b>. Satır düzleşir, kelime aralıkları eşitlenir, çizgili sayfada çizgiye oturur.</li>
       <li><b>Ajanda:</b> sağdaki ay sekmelerine, takvimdeki günlere ve hafta numaralarına parmakla dokun; ilgili sayfaya gider. Olmayan günlük sayfa o an oluşur. Alttaki takvim düğmesi bugüne gider.</li>
-      <li><b>Sticker, yapışkan not, bant, etiket:</b> ekledikten sonra El aracıyla taşı, köşeden büyüt, üstteki mor noktadan döndür. Yazılı notlarda çift dokununca klavye açılır; istersen üstüne kalemle de yaz.</li>
+      <li><b>Sticker, yapışkan not, bant, etiket:</b> ekledikten sonra El aracıyla taşı, köşeden büyüt, üstteki mor noktadan döndür. Seçili bir yazılı nota tekrar dokununca klavye açılır; istersen üstüne kalemle de yaz.</li>
       <li><b>Yedek ve taşıma:</b> ⋯ menüsü → PDF olarak indir. Bu PDF her yerde açılır; Fairy Notebook'a geri yüklenince yazıların düzenlenebilir gelir.</li>
       <li><b>Herhangi bir PDF:</b> PDF yükle ile açıp üzerine not alabilirsin.</li></ul>` });
   }

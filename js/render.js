@@ -24,9 +24,9 @@ export function strokeOutline(st) {
   const extra = (userSmoothing - 0.5) * 0.5;
   o = getStroke(pts, {
     size: st.w,
-    thinning: cfg.thinning,
-    smoothing: Math.min(0.99, Math.max(0, cfg.smoothing + extra)),
-    streamline: Math.min(0.95, Math.max(0.05, cfg.streamline + extra * 0.8)),
+    thinning: st.shape ? 0 : cfg.thinning,
+    smoothing: st.shape ? 0.25 : Math.min(0.99, Math.max(0, cfg.smoothing + extra)),
+    streamline: st.shape ? 0.05 : Math.min(0.95, Math.max(0.05, cfg.streamline + extra * 0.8)),
     simulatePressure: !!st.sim,
     last: true,
     start: { cap: true, taper: st.t === 'brush' ? st.w * 1.2 : 0 },
@@ -131,11 +131,14 @@ export async function drawItems(ctx, items) {
       ctx.fillStyle = ts.color;
       ctx.font = `${ts.weight} ${ts.size}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
       ctx.textBaseline = 'top';
-      const lines = wrapLines(ctx, it.text, it.w - ts.padLeft - ts.pad - 4);
+      const x0 = ts.padLeft, x1 = it.w - (ts.padRight ?? ts.pad), y0 = ts.padTop ?? ts.pad, y1 = it.h - (ts.padBottom ?? ts.pad);
+      const lines = wrapLines(ctx, it.text, Math.max(10, x1 - x0));
       const lh = ts.size * 1.3;
-      let y = ts.center ? (it.h - lines.length * lh) / 2 + 2 : ts.pad;
-      for (const l of lines) { ctx.fillText(l, ts.padLeft, y); y += lh; if (y > it.h) break; }
-      ctx.textBaseline = 'alphabetic';
+      let y = ts.center ? y0 + (y1 - y0 - lines.length * lh) / 2 + ts.size * 0.12 : y0;
+      ctx.textAlign = ts.align === 'center' ? 'center' : 'left';
+      const tx = ts.align === 'center' ? (x0 + x1) / 2 : x0;
+      for (const l of lines) { ctx.fillText(l, tx, y); y += lh; if (y > it.h) break; }
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
     ctx.restore();
   }

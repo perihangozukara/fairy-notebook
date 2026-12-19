@@ -35,6 +35,17 @@ export const STICKERS = {
   },
 };
 
+STICKERS['Günlük'] = {
+  drop: S(`<path d="M50 8 C66 32 80 48 80 64 A30 30 0 0 1 20 64 C20 48 34 32 50 8Z" fill="#8fcfff" ${OUT}/><path d="M36 62 Q36 76 48 80" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`),
+  music: S(`<path d="M38 70 V20 L80 12 V60" fill="none" ${OUT} stroke-width="5"/><ellipse cx="28" cy="72" rx="12" ry="9" fill="#b9a7f5" ${OUT}/><ellipse cx="70" cy="62" rx="12" ry="9" fill="#b9a7f5" ${OUT}/>`),
+  dumbbell: S(`<rect x="12" y="34" width="12" height="32" rx="4" fill="#9fd8c8" ${OUT}/><rect x="76" y="34" width="12" height="32" rx="4" fill="#9fd8c8" ${OUT}/><rect x="24" y="42" width="8" height="16" rx="2" fill="#cfece4" ${OUT}/><rect x="68" y="42" width="8" height="16" rx="2" fill="#cfece4" ${OUT}/><path d="M32 50 H68" ${OUT} stroke-width="6"/>`),
+  house: S(`<path d="M12 48 L50 14 L88 48" fill="none" ${OUT}/><path d="M20 44 V88 H80 V44" fill="#ffe0c2" ${OUT}/><rect x="42" y="60" width="16" height="28" rx="3" fill="#f6b38f" ${OUT}/><rect x="62" y="54" width="12" height="12" fill="#a9cdf5" ${OUT}/>`),
+  bulb: S(`<path d="M50 10 A28 28 0 0 1 66 62 V72 H34 V62 A28 28 0 0 1 50 10Z" fill="#fff0a8" ${OUT}/><path d="M36 80 H64 M40 88 H60" ${OUT}/><path d="M44 56 L50 40 L56 56" fill="none" ${OUT}/>`),
+  clock: S(`<circle cx="50" cy="52" r="36" fill="#fff" ${OUT}/><path d="M50 30 V52 L66 60" fill="none" ${OUT} stroke-width="4"/><path d="M22 18 L32 26 M78 18 L68 26" ${OUT}/>`),
+  mail: S(`<rect x="10" y="24" width="80" height="54" rx="8" fill="#cfe3ff" ${OUT}/><path d="M12 28 L50 56 L88 28" fill="none" ${OUT}/><path d="M50 66 C40 58 38 52 42 48 C46 44 50 48 50 50 C50 48 54 44 58 48 C62 52 60 58 50 66Z" fill="#ff7e9d"/>`),
+  camera: S(`<rect x="10" y="30" width="80" height="54" rx="10" fill="#e6dcff" ${OUT}/><path d="M34 30 L40 18 H60 L66 30" fill="#cfc2ff" ${OUT}/><circle cx="50" cy="57" r="16" fill="#fff" ${OUT}/><circle cx="50" cy="57" r="7" fill="#3b3550"/><circle cx="76" cy="42" r="3" fill="#ff7b7b"/>`),
+};
+
 export function stickerSvg(key) {
   for (const cat of Object.values(STICKERS)) if (cat[key]) return cat[key];
   return STICKERS['Sevimli'].star;
@@ -57,15 +68,65 @@ export function tapeSvg(pattern, color, w = 300, h = 60) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs>${pat}<clipPath id="c"><path d="${body}"/></clipPath></defs><g clip-path="url(#c)" opacity="0.82"><rect width="${w}" height="${h}" fill="${color}"/>${pat ? `<rect width="${w}" height="${h}" fill="url(#p)"/>` : ''}</g></svg>`;
 }
 
-export const STICKY_COLORS = ['#fff2a8', '#ffd1dc', '#cdeccd', '#cfe3ff', '#e6dcff', '#ffe0c2'];
-export function stickySvg(color, w, h) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity=".88"/></linearGradient></defs><path d="M0 0 H${w} V${h - 26} L${w - 26} ${h} H0Z" fill="url(#g)"/><path d="M${w} ${h - 26} L${w - 26} ${h - 26} L${w - 26} ${h}Z" fill="rgba(0,0,0,0.10)"/><rect width="${w}" height="10" fill="rgba(0,0,0,0.05)"/></svg>`;
+export const STICKY_COLORS = ['#fff2a8', '#ffd1dc', '#cdeccd', '#cfe3ff', '#e6dcff', '#ffe0c2', '#ffffff', '#ffb3a7', '#b8f0e6', '#f5e6c8'];
+export const STICKY_STYLES = [
+  { id: 'classic', name: 'Klasik' }, { id: 'lined', name: 'Çizgili' }, { id: 'grid', name: 'Kareli' }, { id: 'card', name: 'Kart' },
+  { id: 'torn', name: 'Yırtık' }, { id: 'pinned', name: 'Raptiyeli' }, { id: 'taped', name: 'Bantlı' }, { id: 'round', name: 'Yuvarlak' },
+];
+export function stickySvg(color, w, h, style = 'classic') {
+  const shade = 'rgba(0,0,0,0.10)', line = 'rgba(60,50,90,0.18)';
+  let body = '', extra = '';
+  if (style === 'round') {
+    body = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - 2}" ry="${h / 2 - 2}" fill="${color}"/>`;
+    extra = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2 - 12}" ry="${h / 2 - 12}" fill="none" stroke="${line}" stroke-width="2" stroke-dasharray="6 6"/>`;
+  } else if (style === 'torn') {
+    let d = `M0 14`; for (let x = 0; x <= w; x += 14) d += ` L${x} ${x % 28 ? 4 : 14}`;
+    body = `<path d="${d} L${w} ${h} L0 ${h}Z" fill="${color}"/>`;
+    for (let y = 60; y < h - 10; y += 36) extra += `<path d="M14 ${y} H${w - 14}" stroke="${line}" stroke-width="2"/>`;
+  } else {
+    body = style === 'classic'
+      ? `<path d="M0 0 H${w} V${h - 26} L${w - 26} ${h} H0Z" fill="${color}"/><path d="M${w} ${h - 26} L${w - 26} ${h - 26} L${w - 26} ${h}Z" fill="${shade}"/><rect width="${w}" height="10" fill="rgba(0,0,0,0.05)"/>`
+      : `<rect width="${w}" height="${h}" rx="${style === 'card' ? 6 : 2}" fill="${color}"/>`;
+    if (style === 'lined') for (let y = 56; y < h - 8; y += 34) extra += `<path d="M12 ${y} H${w - 12}" stroke="${line}" stroke-width="2"/>`;
+    if (style === 'grid') { for (let y = 24; y < h; y += 24) extra += `<path d="M0 ${y} H${w}" stroke="${line}" stroke-width="1.2"/>`; for (let x = 24; x < w; x += 24) extra += `<path d="M${x} 0 V${h}" stroke="${line}" stroke-width="1.2"/>`; }
+    if (style === 'card') {
+      extra += `<path d="M0 46 H${w}" stroke="rgba(224,80,63,0.6)" stroke-width="2.5"/>`;
+      for (let y = 80; y < h - 8; y += 32) extra += `<path d="M0 ${y} H${w}" stroke="rgba(90,140,210,0.35)" stroke-width="1.6"/>`;
+    }
+    if (style === 'pinned') extra += `<circle cx="${w / 2}" cy="16" r="11" fill="#ff6b6b" stroke="#3b3550" stroke-width="2"/><circle cx="${w / 2 - 3}" cy="13" r="3" fill="#fff" opacity=".7"/>`;
+    if (style === 'taped') extra += `<rect x="${w / 2 - 48}" y="-6" width="96" height="30" fill="rgba(255,255,255,0.55)" stroke="rgba(0,0,0,0.06)" transform="rotate(-4 ${w / 2} 10)"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -8 ${w} ${h + 8}" preserveAspectRatio="none">${body}${extra}</svg>`;
 }
 
-export const LABEL_COLORS = ['#b9a7f5', '#f7a8c4', '#9fd8c8', '#ffd28a', '#a9cdf5', '#ff8a8a'];
-export function labelSvg(color, w, h) {
+export const LABEL_COLORS = ['#b9a7f5', '#f7a8c4', '#9fd8c8', '#ffd28a', '#a9cdf5', '#ff8a8a', '#7b61ff', '#e8453c', '#0f8a5f', '#2f7de1', '#ff9f0a', '#3b3550'];
+export const LABEL_STYLES = [
+  { id: 'tag', name: 'Etiket', w: 230, h: 58 }, { id: 'pill', name: 'Hap', w: 220, h: 56 }, { id: 'ribbon', name: 'Kurdele', w: 260, h: 60 },
+  { id: 'flag', name: 'Bayrak', w: 240, h: 58 }, { id: 'bubble', name: 'Konuşma', w: 250, h: 110 }, { id: 'badge', name: 'Rozet', w: 140, h: 140 },
+  { id: 'stamp', name: 'Damga', w: 240, h: 70 },
+];
+export const LABEL_TEXTS = ['ÖNEMLİ', 'YAPILACAK', 'TOPLANTI', 'RANDEVU', 'DOĞUM GÜNÜ', 'TATİL', 'SPOR', 'OKUL', 'İŞ', 'ALIŞVERİŞ', 'FATURA', 'HEDEF', 'BUGÜN', 'NOT', 'FİKİR', '✓ BİTTİ', '★ FAVORİ', 'ACİL'];
+export function labelSvg(color, w, h, style = 'tag') {
   const r = h / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="M${r} 0 H${w} V${h} H${r} L0 ${r}Z" fill="${color}"/><circle cx="${r * 0.9}" cy="${r}" r="${h * 0.12}" fill="#fff"/></svg>`;
+  let body;
+  switch (style) {
+    case 'pill': body = `<rect width="${w}" height="${h}" rx="${r}" fill="${color}"/>`; break;
+    case 'ribbon': body = `<path d="M0 0 H${w} L${w - h * 0.35} ${r} L${w} ${h} H0 L${h * 0.35} ${r}Z" fill="${color}"/><path d="M${h * 0.35 + 8} 6 H${w - h * 0.35 - 8}" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-dasharray="5 5"/>`; break;
+    case 'flag': body = `<path d="M0 0 H${w} L${w - h * 0.35} ${r} L${w} ${h} H0Z" fill="${color}"/>`; break;
+    case 'bubble': body = `<path d="M18 0 H${w - 18} Q${w} 0 ${w} 18 V${h * 0.72} Q${w} ${h * 0.8} ${w - 18} ${h * 0.8} H64 L34 ${h} L40 ${h * 0.8} H18 Q0 ${h * 0.8} 0 ${h * 0.72} V18 Q0 0 18 0Z" fill="${color}"/>`; break;
+    case 'badge': {
+      const pts = Array.from({ length: 24 }, (_, i) => { const a = (i * Math.PI) / 12, rr = i % 2 ? 0.92 : 1; return `${w / 2 + Math.cos(a) * (w / 2) * rr},${h / 2 + Math.sin(a) * (h / 2) * rr}`; }).join(' ');
+      body = `<polygon points="${pts}" fill="${color}"/><ellipse cx="${w / 2}" cy="${h / 2}" rx="${w * 0.38}" ry="${h * 0.38}" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="3"/>`; break;
+    }
+    case 'stamp': body = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="10" fill="rgba(255,255,255,0.7)" stroke="${color}" stroke-width="4"/><rect x="9" y="9" width="${w - 18}" height="${h - 18}" rx="6" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="6 4"/>`; break;
+    default: body = `<path d="M${r} 0 H${w} V${h} H${r} L0 ${r}Z" fill="${color}"/><circle cx="${r * 0.9}" cy="${r}" r="${h * 0.12}" fill="#fff"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${body}</svg>`;
+}
+function textOn(color) {
+  const n = parseInt(String(color).slice(1), 16); if (Number.isNaN(n)) return '#3b3550';
+  const l = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return l > 0.68 ? '#3b3550' : '#ffffff';
 }
 
 // Öğe arka planının SVG'si (metinsiz). Metin ayrı çizilir.
@@ -73,17 +134,32 @@ export function itemBackgroundSvg(it) {
   switch (it.type) {
     case 'sticker': return stickerSvg(it.key);
     case 'tape': return tapeSvg(it.pattern, it.color, Math.round(it.w), Math.round(it.h));
-    case 'sticky': return stickySvg(it.color, Math.round(it.w), Math.round(it.h));
-    case 'label': return labelSvg(it.color, Math.round(it.w), Math.round(it.h));
+    case 'sticky': return stickySvg(it.color, Math.round(it.w), Math.round(it.h), it.style);
+    case 'label': return labelSvg(it.color, Math.round(it.w), Math.round(it.h), it.style);
     default: return null;
   }
 }
 export const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
-// Metinli öğelerin yazı stili
+// Metinli öğelerin yazı stili. center: dikey ortala, align: yatay hizalama
 export function itemTextStyle(it) {
-  if (it.type === 'sticky') return { size: it.size || 26, color: '#3b3550', pad: 18, padLeft: 18, weight: 500 };
-  if (it.type === 'label') return { size: it.size || 24, color: '#ffffff', pad: 0, padLeft: it.h * 0.55, weight: 700, center: true };
-  if (it.type === 'text') return { size: it.size || 30, color: it.color || '#2b2b33', pad: 4, padLeft: 4, weight: 500 };
+  if (it.type === 'sticky') {
+    const st = it.style || 'classic';
+    if (st === 'round') return { size: it.size || 26, color: '#3b3550', pad: 18, padLeft: 22, padRight: 22, weight: 500, center: true, align: 'center' };
+    return { size: it.size || 26, color: '#3b3550', pad: 16, padTop: st === 'card' ? 10 : st === 'pinned' || st === 'taped' ? 34 : st === 'torn' ? 26 : 16, padLeft: 18, padRight: 18, weight: 500 };
+  }
+  if (it.type === 'label') {
+    const st = it.style || 'tag';
+    const color = st === 'stamp' ? it.color : textOn(it.color);
+    const base = { size: it.size || (st === 'badge' ? 22 : 24), color, pad: 0, weight: 800, center: true, align: 'center', padLeft: 12, padRight: 12 };
+    if (st === 'tag') return { ...base, padLeft: it.h * 0.78, align: 'left' };
+    if (st === 'ribbon') return { ...base, padLeft: it.h * 0.42, padRight: it.h * 0.42 };
+    if (st === 'flag') return { ...base, padLeft: 16, padRight: it.h * 0.42, align: 'left' };
+    if (st === 'bubble') return { ...base, padBottom: it.h * 0.22, padLeft: 16, padRight: 16, weight: 700 };
+    if (st === 'badge') return { ...base, padLeft: it.w * 0.16, padRight: it.w * 0.16 };
+    if (st === 'stamp') return { ...base, padLeft: 16, padRight: 16 };
+    return base;
+  }
+  if (it.type === 'text') return { size: it.size || 30, color: it.color || '#2b2b33', pad: 6, padLeft: 6, padRight: 6, weight: 500 };
   return null;
 }

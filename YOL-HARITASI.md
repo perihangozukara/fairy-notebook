@@ -16,12 +16,16 @@ Bu dosya, Fairy Notebook için konuştuğumuz ve sıradaki sürümlere bıraktı
 - ✅ Kement: taşı, büyüt, döndür, renk, çoğalt, kopyala-yapıştır
 - ✅ PDF indir (düzenlenebilir veri gömülü), PDF yükle ve devam et, herhangi bir PDF'e not
 
+## 1.1.0
+- ✅ Şekil tanıma (daire, dikdörtgen, üçgen, kalp, yıldız, baklava, çizgi)
+- ✅ Yatay defter ve ajanda; sadece aylık ajanda düzeni
+- ✅ Klavyeyle arka plansız yazı, hazır etiketler, yapışkan not türleri
+
 ## Sıradaki sürümler
+- ⏳ Ok şekli ve şekil içini renkle doldurma
 - ⏳ Kesintisiz dikey kaydırma (sayfalar alt alta)
-- ⏳ Şekil tanıma: daire, kare, ok çizince düzgün şekle dönüşsün
 - ⏳ Kement ile yazıyı metne çevirme (el yazısı tanıma; Türkçe desteği araştırılacak)
 - ⏳ Daha fazla ajanda şablonu: dikey/yatay haftalık, alışkanlık takibi, bütçe, okuma listesi, ruh hali takvimi
-- ⏳ Yatay (landscape) defter ve ajanda seçeneği
 - ⏳ Kendi sticker paketini kaydetme (bir resmi sticker kitaplığına ekleme, arka planı silme)
 - ⏳ Kalem kutusuna kalem ekleme / çıkarma, sık kullanılan renkler
 - ⏳ Kalem: fırça ve kaligrafi ucu, doku (kurşun kalem dokusu)

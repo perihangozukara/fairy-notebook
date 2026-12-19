@@ -7,6 +7,7 @@ import { plannerLinks } from './templates.js';
 import { FORMAT, FORMAT_VERSION, PAGE_W, uid, parseIso, weekStartOf, iso } from './model.js';
 
 const A4_W = 595.28;
+const pdfWidth = (page) => (page.w > page.h ? 841.89 : A4_W); // yatay sayfa: A4 yatay
 const ATTACH_GZ = 'fairy-notebook.json.gz';
 const ATTACH_RAW = 'fairy-notebook.json';
 
@@ -65,7 +66,7 @@ export async function exportPdf(nb, pages, onProgress = () => {}) {
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
     onProgress(i, pages.length);
-    const pw = A4_W, ph = (A4_W * page.h) / page.w, k = pw / page.w;
+    const pw = pdfWidth(page), ph = (pw * page.h) / page.w, k = pw / page.w;
     const pp = doc.addPage([pw, ph]);
     pdfPages.push(pp);
     // 1) Arka plan + öğeler → resim (aynı boş şablonlar tek kez gömülür)
@@ -99,7 +100,7 @@ export async function exportPdf(nb, pages, onProgress = () => {}) {
     pages.forEach((page, i) => {
       const links = plannerLinks(page, nb);
       if (!links.length) return;
-      const pp = pdfPages[i]; const k = A4_W / page.w; const ph = (A4_W * page.h) / page.w;
+      const pp = pdfPages[i]; const pw = pdfWidth(page); const k = pw / page.w; const ph = (pw * page.h) / page.w;
       const refs = [];
       for (const l of links) {
         const ti = resolve(l.target);

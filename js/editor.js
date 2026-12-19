@@ -1,15 +1,16 @@
 // Defter düzenleyici: yakınlaştırma, kalemler, silgi, kement, öğeler, sayfalar.
 import { db } from './db.js';
 import {
-  PAGE_TEMPLATES, newPage, pageTitle, plannerSortKey, uid, iso, parseIso, weekStartOf, TR_MONTHS, holidayOf,
+  PAGE_TEMPLATES, newPageFor, pageTitle, plannerSortKey, uid, iso, parseIso, weekStartOf, TR_MONTHS, holidayOf,
 } from './model.js';
 import { drawPageBackground, plannerLinks } from './templates.js';
 import {
   TOOLS, drawStrokes, drawStroke, strokePath, clearStrokeCaches, strokeBBox, distToSeg, pointInPoly, loadImage,
   itemImageSrc, renderPageCanvas, setUserSmoothing,
 } from './render.js';
-import { STICKERS, TAPE_PATTERNS, TAPE_COLORS, STICKY_COLORS, LABEL_COLORS, tapeSvg, svgUrl, itemTextStyle } from './stickers.js';
+import { STICKERS, TAPE_PATTERNS, TAPE_COLORS, STICKY_COLORS, STICKY_STYLES, LABEL_COLORS, LABEL_STYLES, LABEL_TEXTS, tapeSvg, stickySvg, labelSvg, svgUrl, itemTextStyle } from './stickers.js';
 import { beautify, smooth, isScribble } from './beautify.js';
+import { recognize } from './shapes.js';
 import { exportPdf, downloadBytes, safeFileName, buildTargetResolver } from './pdfio.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
@@ -67,8 +68,8 @@ export class Editor {
           <button class="ib" data-a="stickers" title="Sticker">${icon('sticker')}</button>
           <button class="ib" data-a="sticky" title="Yapışkan not">${icon('note')}</button>
           <button class="ib" data-a="tape" title="Süs bandı">${icon('tape')}</button>
-          <button class="ib" data-a="label" title="Etiket">${icon('tag')}</button>
-          <button class="ib" data-a="text" title="Yazı kutusu">${icon('text')}</button>
+          <button class="ib" data-a="label" title="Etiketler">${icon('tag')}</button>
+          <button class="ib tool" data-tool="text" title="Klavyeyle yaz: sayfada bir yere dokun">${icon('text')}</button>
           <button class="ib" data-a="image" title="Resim ekle">${icon('image')}</button>
         </div>
       </div>
@@ -101,6 +102,8 @@ export class Editor {
     this.vp.addEventListener('pointercancel', (e) => this.onUp(e, true));
     this.vp.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     ['gesturestart', 'gesturechange', 'touchmove', 'contextmenu'].forEach((ev) => this.vp.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+    // Dokunuştan sonra tarayıcının ürettiği sahte fare olayları açık yazı kutusunu kapatmasın
+    ['touchstart', 'touchend'].forEach((ev) => this.vp.addEventListener(ev, (e) => { if (!e.target.closest('.text-edit')) e.preventDefault(); }, { passive: false }));
     q('.img-input').addEventListener('change', (e) => this.onImagePicked(e));
     window.addEventListener('resize', () => this.root.classList.contains('active') && this.resize());
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -211,9 +214,9 @@ export class Editor {
       const ts = itemTextStyle(it);
       if (ts) {
         const t = document.createElement('div'); t.className = 'itxt';
-        t.style.cssText = `font-size:${ts.size}px;color:${ts.color};font-weight:${ts.weight};padding:${ts.pad}px ${ts.pad}px ${ts.pad}px ${ts.padLeft}px;${ts.center ? 'display:flex;align-items:center;' : ''}`;
+        t.style.cssText = `font-size:${ts.size}px;color:${ts.color};font-weight:${ts.weight};padding:${ts.padTop ?? ts.pad}px ${ts.padRight ?? ts.pad}px ${ts.padBottom ?? ts.pad}px ${ts.padLeft}px;text-align:${ts.align || 'left'};${ts.center ? `display:flex;align-items:center;justify-content:${ts.align === 'center' ? 'center' : 'flex-start'};` : ''}`;
         t.textContent = it.text || '';
-        if (!it.text && it.type !== 'label') { t.textContent = it.type === 'text' ? 'Yazmak için çift dokun' : ''; t.classList.add('ph'); }
+        if (!it.text && it.type !== 'label') { t.textContent = it.type === 'text' ? 'Yazmak için dokun' : ''; t.classList.add('ph'); }
         d.appendChild(t);
       }
       this.itemsInner.appendChild(d);
@@ -278,7 +281,7 @@ export class Editor {
     this.renderPenbox();
     this.vp.dataset.tool = this.tool;
   }
-  setTool(t) { this.tool = t; if (t !== 'lasso' && t !== 'select') this.sel = null; this.updateToolUI(); this.renderLive(); }
+  setTool(t) { this.commitTextEdit(); this.tool = t; if (t !== 'lasso' && t !== 'select') this.sel = null; this.updateToolUI(); this.renderLive(); }
 
   openPenEditor(anchor, i) {
     const p = this.presets[i];
@@ -338,8 +341,7 @@ export class Editor {
       stickers: () => this.openStickers(ab),
       sticky: () => this.openSticky(ab),
       tape: () => this.openTape(ab),
-      label: () => this.addItem({ type: 'label', color: LABEL_COLORS[0], text: 'Etiket', w: 220, h: 56 }),
-      text: () => this.addItem({ type: 'text', text: '', color: '#2b2b33', size: 30, w: 360, h: 120 }, true),
+      label: () => this.openLabels(ab),
       image: () => this.root.querySelector('.img-input').click(),
       today: () => this.navigateTarget({ kind: 'day', date: iso(new Date()) }),
     };
@@ -381,21 +383,27 @@ export class Editor {
     // Seçim kutusu tutamakları
     if (this.sel && (this.tool === 'lasso' || this.tool === 'select')) {
       const h = this.hitSelection(w);
-      if (h) return this.startTransform(h, w, e);
+      if (h) {
+        const only = this.sel.items.size === 1 && !this.sel.strokes.size ? [...this.sel.items][0] : null;
+        this.startTransform(h, w, e);
+        if (h === 'move' && only && this.hitItem(w) === only && itemTextStyle(only)) this.action.tapEdit = only;
+        return;
+      }
       if (!(this.tool === 'select' && this.hitItem(w))) { this.sel = null; this.renderLive(); }
     }
     if (this.tool === 'draw') this.startDraw(e, w);
     else if (this.tool === 'eraser') this.startErase(e, w);
     else if (this.tool === 'lasso') this.action = { type: 'lasso', pointerId: e.pointerId, poly: [[w.x, w.y]] };
+    else if (this.tool === 'text') this.action = { type: 'texttap', pointerId: e.pointerId, w };
     else if (this.tool === 'select') {
       const it = this.hitItem(w);
       if (it) {
-        const now = performance.now();
-        if (this._lastTap && this._lastTap.it === it && now - this._lastTap.t < 350 && itemTextStyle(it)) { this._lastTap = null; return this.editText(it); }
-        this._lastTap = { it, t: now };
         this.sel = this.makeSel(new Set(), new Set([it]));
         this.startTransform('move', w, e);
-      } else if (e.pointerType !== 'touch') {
+      } else if (e.pointerType === 'pen') {
+        // El aracındayken kalemle boş yere yazınca doğrudan kaleme geç
+        this.setTool('draw'); this.startDraw(e, w);
+      } else if (e.pointerType === 'mouse') {
         this.action = { type: 'lasso', pointerId: e.pointerId, poly: [[w.x, w.y]] };
       } else this.startGesture();
     }
@@ -433,6 +441,7 @@ export class Editor {
     else if (a.type === 'erase') this.endErase(a);
     else if (a.type === 'lasso') this.endLasso(a);
     else if (a.type === 'transform') this.endTransform(a);
+    else if (a.type === 'texttap') return this.textTap(a.w);
     this.renderLive();
   }
 
@@ -452,6 +461,7 @@ export class Editor {
     let p = ev.pointerType === 'pen' ? ev.pressure : 0.5;
     if (ev.pointerType === 'pen') p = p > 0 ? Math.min(1, 0.12 + p * 0.95) : 0.5;
     const pts = a.stroke.pts;
+    if (a.shaped) return; // şekle dönüştü; kalem kalkana kadar değişmez
     if (a.straight) { // düz çizgi modunda yalnızca uç nokta güncellenir
       a.end = w; a.stroke.pts = lineTo(a.start, w, 0.5); return;
     }
@@ -466,8 +476,12 @@ export class Editor {
     if (!this.settings.holdLine) return;
     this.holdTimer = setTimeout(() => {
       const a = this.action;
-      if (a?.type === 'draw' && !a.straight && a.len > 40 && a.stroke.t !== 'pencil') {
-        a.straight = true; a.stroke.pts = lineTo(a.start, a.lastPos, 0.5); a.stroke.sim = true; this.renderLive();
+      if (a?.type === 'draw' && !a.straight && !a.shaped && a.len > 40) {
+        const r = recognize(a.stroke.pts);
+        if (!r) return;
+        if (r.kind === 'line') { a.straight = true; a.stroke.pts = lineTo(a.start, a.lastPos, 0.5); }
+        else { a.shaped = true; a.stroke.pts = r.pts; a.stroke.shape = r.kind; toast(r.name); }
+        a.stroke.sim = true; this.renderLive();
       }
     }, 600);
   }
@@ -483,7 +497,7 @@ export class Editor {
     }
     if (st.pts.length === 3) st.pts.push(st.pts[0] + 0.3, st.pts[1] + 0.3, st.pts[2]); // nokta
     // Karalayarak silme
-    if (this.settings.scribble && st.t !== 'hl' && !a.straight && isScribble(st.pts)) {
+    if (this.settings.scribble && st.t !== 'hl' && !a.straight && !a.shaped && isScribble(st.pts)) {
       const b = strokeBBox(st); const pad = 6;
       const victims = this.page.strokes.filter((s) => {
         let inside = 0, tot = 0;
@@ -667,6 +681,7 @@ export class Editor {
     this.renderInk(); if (a.orig.items.length) this.renderItems(); this.renderLive();
   }
   endTransform(a) {
+    if (!a.moved && a.tapEdit) return this.editText(a.tapEdit);
     if (a.moved) {
       this.pushHistory(a.snap);
       for (const [st] of a.orig.strokes) for (let i = 0; i < st.pts.length; i++) if (i % 3 !== 2) st.pts[i] = Math.round(st.pts[i] * 10) / 10;
@@ -678,7 +693,9 @@ export class Editor {
     if (!this.sel || this.action) { m.classList.remove('show'); return; }
     const hasStrokes = this.sel.strokes.size > 0;
     const textItem = [...this.sel.items].find((it) => itemTextStyle(it));
-    const key = (hasStrokes ? 's' : '') + (this.sel.items.size ? 'i' : '') + (textItem ? 't' : '');
+    const plainText = [...this.sel.items].some((it) => it.type === 'text');
+    const bgItem = [...this.sel.items].some((it) => ['sticky', 'label', 'tape'].includes(it.type));
+    const key = (hasStrokes ? 's' : '') + (this.sel.items.size ? 'i' : '') + (textItem ? 't' : '') + (plainText ? 'p' : '') + (bgItem ? 'b' : '');
     if (m.dataset.key !== key) {
       m.dataset.key = key;
       m.innerHTML = [
@@ -688,11 +705,20 @@ export class Editor {
         hasStrokes ? `<button data-s="color">${icon('palette', 18)}<span>Renk</span></button>` : '',
         hasStrokes ? `<button data-s="beauty">${icon('wand', 18)}<span>Güzelleştir</span></button>` : '',
         hasStrokes ? `<button data-s="smooth">${icon('smooth', 18)}<span>Yumuşat</span></button>` : '',
-        textItem ? `<button data-s="edit">${icon('text', 18)}<span>Yazı</span></button>` : '',
+        textItem ? `<button data-s="edit">${icon('text', 18)}<span>Yaz</span></button>` : '',
+        textItem ? `<button data-s="tsmall"><b class="aa">A−</b><span>Küçült</span></button>` : '',
+        textItem ? `<button data-s="tbig"><b class="aa">A+</b><span>Büyüt</span></button>` : '',
+        plainText ? `<button data-s="tcolor">${icon('palette', 18)}<span>Yazı rengi</span></button>` : '',
+        bgItem ? `<button data-s="bg">${icon('palette', 18)}<span>Zemin</span></button>` : '',
         this.sel.items.size ? `<button data-s="front">${icon('front', 18)}<span>Öne</span></button>` : '',
         this.sel.items.size ? `<button data-s="backw">${icon('back2', 18)}<span>Arkaya</span></button>` : '',
       ].join('');
-      m.onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) this.selAction(b.dataset.s, b); };
+      m.onpointerdown = (e) => {
+        const b = e.target.closest('[data-s]'); if (!b) return;
+        e.preventDefault(); e.stopPropagation();
+        this.commitTextEdit();
+        this.selAction(b.dataset.s, b);
+      };
     }
     const b = this.sel.box; const p1 = this.toScreen(b.x1, b.y1), p2 = this.toScreen(b.x2, b.y2);
     m.classList.add('show');
@@ -717,6 +743,28 @@ export class Editor {
     }
     if (k === 'smooth') { this.pushHistory(); smooth([...s.strokes], 2); this.renderInk(); this.markDirty(); return; }
     if (k === 'edit') { const it = [...s.items].find((i) => itemTextStyle(i)); return this.editText(it); }
+    if (k === 'tsmall' || k === 'tbig') {
+      this.pushHistory();
+      s.items.forEach((it) => {
+        const ts = itemTextStyle(it); if (!ts) return;
+        const f = k === 'tbig' ? 1.15 : 1 / 1.15;
+        it.size = Math.max(12, Math.min(140, ts.size * f));
+        if (it.type === 'text') { it.h *= f; it.w *= f; }
+        if (it.type === 'text') { this.textSize = it.size; }
+      });
+      s.box = this.selBox(s); this.renderItems(); this.renderLive(); this.markDirty(); return;
+    }
+    if (k === 'tcolor' || k === 'bg') {
+      const list = k === 'tcolor' ? INK_COLORS : [...new Set([...STICKY_COLORS, ...LABEL_COLORS, ...TAPE_COLORS])];
+      const box = el(`<div class="swatches">${list.map((c) => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>`);
+      box.onclick = (e) => {
+        const c = e.target.closest('[data-c]'); if (!c) return;
+        this.pushHistory();
+        s.items.forEach((it) => { if (k === 'tcolor' && it.type === 'text') { it.color = c.dataset.c; this.textColor = c.dataset.c; } if (k === 'bg' && ['sticky', 'label', 'tape'].includes(it.type)) it.color = c.dataset.c; });
+        this.renderItems(); this.markDirty(); closePopover();
+      };
+      return popover(btn, box);
+    }
     if (k === 'front' || k === 'backw') {
       this.pushHistory();
       const rest = this.page.items.filter((it) => !s.items.has(it)); const mine = this.page.items.filter((it) => s.items.has(it));
@@ -790,8 +838,13 @@ export class Editor {
     // Ajanda bağlantısı
     const link = plannerLinks(this.page, this.nb).find((l) => w.x >= l.x && w.x <= l.x + l.w && w.y >= l.y && w.y <= l.y + l.h);
     if (link) return this.navigateTarget(link.target);
+    if (this.tool === 'text') return this.textTap(w);
     const it = this.hitItem(w);
-    if (it && (this.tool === 'select' || this.tool === 'lasso')) { this.sel = this.makeSel(new Set(), new Set([it])); this.renderLive(); }
+    if (it && (this.tool === 'select' || this.tool === 'lasso')) {
+      const only = this.sel && this.sel.items.size === 1 && !this.sel.strokes.size && this.sel.items.has(it);
+      if (only && itemTextStyle(it)) return this.editText(it);
+      this.sel = this.makeSel(new Set(), new Set([it])); this.renderLive();
+    }
     else if (this.sel) { this.sel = null; this.renderLive(); }
   }
   onWheel(e) {
@@ -817,7 +870,7 @@ export class Editor {
         if (this.nb.kind !== 'planner') return;
         const yr = t.kind === 'day' ? parseIso(t.date).getFullYear() : (t.year || this.nb.year);
         void yr;
-        const pg = t.kind === 'day' ? newPage('p-day', { meta: { year: this.nb.year, date: t.date } }) : newPage('p-week', { meta: { year: this.nb.year, week: t.week } });
+        const pg = t.kind === 'day' ? newPageFor(this.nb, 'p-day', { meta: { year: this.nb.year, date: t.date } }) : newPageFor(this.nb, 'p-week', { meta: { year: this.nb.year, week: t.week } });
         i = await this.insertSorted(pg);
         toast(t.kind === 'day' ? 'Günlük sayfa oluşturuldu' : 'Haftalık sayfa oluşturuldu');
       }
@@ -862,17 +915,17 @@ export class Editor {
       document.querySelector('.modal-wrap')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       if (tb) {
         if (!planner) { this.nb.defaultTemplate = tb.dataset.tpl; }
-        await this.insertPage(newPage(tb.dataset.tpl), atEnd);
+        await this.insertPage(newPageFor(this.nb, tb.dataset.tpl), atEnd);
       } else {
         const d = parseIso(body.querySelector('input[type=date]').value || defDate);
         const y = this.nb.year;
         if (pb.dataset.p === 'p-day') return this.navigateTarget({ kind: 'day', date: iso(d) });
         if (pb.dataset.p === 'p-week') return this.navigateTarget({ kind: 'week', week: iso(weekStartOf(d, this.nb.weekStart ?? 1)), year: y });
         if (pb.dataset.p === 'p-month') {
-          const pg = newPage('p-month', { meta: { year: y, month: d.getMonth() } });
+          const pg = newPageFor(this.nb, 'p-month', { meta: { year: y, month: d.getMonth() } });
           return this.goTo(await this.insertSorted(pg));
         }
-        await this.insertPage(newPage('p-notes', { meta: { year: y } }), atEnd);
+        await this.insertPage(newPageFor(this.nb, 'p-notes', { meta: { year: y } }), atEnd);
       }
     });
     return done;
@@ -904,7 +957,7 @@ export class Editor {
         <small class="muted">Otomatik: Apple Pencil kullanınca parmak yalnızca kaydırır ve yakınlaştırır.</small></div>
       <label class="set row">Yazı yumuşatma <input type="range" min="0" max="1" step="0.05" value="${s.smoothing}" data-r="smoothing"></label>
       <label class="set chk"><input type="checkbox" data-c="scribble" ${s.scribble ? 'checked' : ''}> Karalayarak silme</label>
-      <label class="set chk"><input type="checkbox" data-c="holdLine" ${s.holdLine ? 'checked' : ''}> Basılı tut → düz çizgi</label>
+      <label class="set chk"><input type="checkbox" data-c="holdLine" ${s.holdLine ? 'checked' : ''}> Basılı tut → düz çizgi ve şekil</label>
       <label class="set chk"><input type="checkbox" data-c="snapLines" ${s.snapLines ? 'checked' : ''}> Güzelleştirince çizgiye oturt</label>
       <button data-m="help">❓ İpuçları</button></div>`);
     box.addEventListener('click', async (e) => {
@@ -957,6 +1010,16 @@ export class Editor {
   }
 
   // ---------- Öğe ekleme ----------
+  textTap(w) {
+    const hit = this.hitItem(w);
+    if (hit && itemTextStyle(hit)) { this.sel = this.makeSel(new Set(), new Set([hit])); this.renderLive(); return this.editText(hit); }
+    const size = this.textSize || 30;
+    const item = { id: uid(), type: 'text', text: '', color: this.textColor || '#2b2b33', size, rot: 0,
+      x: w.x - 6, y: w.y - size * 0.75, w: Math.min(520, this.page.w - w.x + 6), h: size * 1.3 + 12 };
+    this.pushHistory(); this.page.items.push(item); this.renderItems();
+    this.sel = this.makeSel(new Set(), new Set([item])); this.renderLive();
+    this.editText(item);
+  }
   viewCenter() { return this.toWorld({ clientX: this.vp.getBoundingClientRect().left + this.vw / 2, clientY: this.vp.getBoundingClientRect().top + this.vh / 2 }); }
   addItem(it, edit = false) {
     const c = this.viewCenter();
@@ -965,7 +1028,7 @@ export class Editor {
     this.renderItems(); this.markDirty();
     this.setTool('select');
     this.sel = this.makeSel(new Set(), new Set([item])); this.renderLive();
-    if (edit || it.type === 'label') this.editText(item);
+    if (edit) this.editText(item);
     closePopover();
   }
   openStickers(anchor) {
@@ -975,9 +1038,49 @@ export class Editor {
     popover(anchor, box, { className: 'wide' });
   }
   openSticky(anchor) {
-    const box = el(`<div class="swatches big">${STICKY_COLORS.map((c) => `<button class="sw sq" data-c="${c}" style="background:${c}"></button>`).join('')}</div>`);
-    box.onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) this.addItem({ type: 'sticky', color: b.dataset.c, text: '', w: 260, h: 260 }); };
-    popover(anchor, box);
+    const st = { style: LS.get('stickyStyle', 'classic'), color: LS.get('stickyColor', STICKY_COLORS[0]) };
+    const box = el(`<div class="maker"><div class="lbl2">Renk</div><div class="swatches">${STICKY_COLORS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+      <div class="lbl2">Tür <small class="muted">— dokununca sayfaya eklenir</small></div><div class="maker-grid"></div></div>`);
+    const draw = () => {
+      box.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', b.dataset.c === st.color));
+      box.querySelector('.maker-grid').innerHTML = STICKY_STYLES.map((x) => `<button data-st="${x.id}"><img src="${svgUrl(stickySvg(st.color, 120, 120, x.id))}" alt=""><span>${x.name}</span></button>`).join('');
+    };
+    draw();
+    box.onclick = (e) => {
+      const c = e.target.closest('[data-c]'); const b = e.target.closest('[data-st]');
+      if (c) { st.color = c.dataset.c; LS.set('stickyColor', st.color); draw(); }
+      if (b) { LS.set('stickyStyle', b.dataset.st); this.addItem({ type: 'sticky', style: b.dataset.st, color: st.color, text: '', w: 260, h: 260 }); }
+    };
+    popover(anchor, box, { className: 'wide' });
+  }
+  openLabels(anchor) {
+    const st = { style: LS.get('labelStyle', 'tag'), color: LS.get('labelColor', LABEL_COLORS[0]) };
+    const box = el(`<div class="maker">
+      <div class="lbl2">Biçim</div><div class="seg small wrap">${LABEL_STYLES.map((x) => `<button data-ls="${x.id}">${x.name}</button>`).join('')}</div>
+      <div class="lbl2">Renk</div><div class="swatches">${LABEL_COLORS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+      <div class="lbl2">Hazır etiketler <small class="muted">— dokununca eklenir, yazısını sonra değiştirebilirsin</small></div>
+      <div class="label-grid"></div></div>`);
+    const draw = () => {
+      box.querySelectorAll('[data-ls]').forEach((b) => b.classList.toggle('on', b.dataset.ls === st.style));
+      box.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', b.dataset.c === st.color));
+      const def = LABEL_STYLES.find((x) => x.id === st.style);
+      const fake = { type: 'label', style: st.style, color: st.color, w: def.w, h: def.h };
+      const ts = itemTextStyle(fake);
+      box.querySelector('.label-grid').innerHTML = ['', ...LABEL_TEXTS].map((t) => `<button data-lt="${esc(t)}" style="aspect-ratio:${def.w}/${def.h}">
+        <img src="${svgUrl(labelSvg(st.color, def.w, def.h, st.style))}" alt=""><span style="color:${ts.color};padding:0 ${(ts.padRight ?? 12) / def.w * 100}% ${(ts.padBottom || 0) / def.h * 100}% ${ts.padLeft / def.w * 100}%;justify-content:${ts.align === 'center' ? 'center' : 'flex-start'}">${t ? esc(t) : '<i>Boş</i>'}</span></button>`).join('');
+    };
+    draw();
+    box.onclick = (e) => {
+      const ls = e.target.closest('[data-ls]'); const c = e.target.closest('[data-c]'); const lt = e.target.closest('[data-lt]');
+      if (ls) { st.style = ls.dataset.ls; LS.set('labelStyle', st.style); draw(); }
+      if (c) { st.color = c.dataset.c; LS.set('labelColor', st.color); draw(); }
+      if (lt) {
+        const def = LABEL_STYLES.find((x) => x.id === st.style);
+        const text = lt.dataset.lt;
+        this.addItem({ type: 'label', style: st.style, color: st.color, text, w: def.w, h: def.h }, !text);
+      }
+    };
+    popover(anchor, box, { className: 'wide' });
   }
   openTape(anchor) {
     let color = TAPE_COLORS[0];
@@ -1006,24 +1109,52 @@ export class Editor {
   }
   editText(it) {
     if (!it) return;
+    this.commitTextEdit();
     const ts = itemTextStyle(it);
     const p1 = this.toScreen(it.x, it.y);
-    const ta = el('<textarea class="text-edit" placeholder="Yaz…"></textarea>');
+    const ta = el('<textarea class="text-edit" placeholder="Yaz…" autocapitalize="sentences"></textarea>');
     ta.value = it.text || '';
+    const plain = it.type === 'text';
+    ta.classList.toggle('plain', plain);
     Object.assign(ta.style, {
-      left: p1.x + 'px', top: p1.y + 'px', width: it.w * this.cam.s + 'px', height: Math.max(it.h, 60) * this.cam.s + 'px',
-      fontSize: ts.size * this.cam.s + 'px', color: it.type === 'label' ? '#3b3550' : ts.color,
+      left: p1.x + 'px', top: p1.y + 'px', width: it.w * this.cam.s + 'px', height: Math.max(it.h, ts.size * 1.6) * this.cam.s + 'px',
+      fontSize: ts.size * this.cam.s + 'px', color: it.type === 'label' || it.type === 'sticky' ? '#3b3550' : ts.color,
+      fontWeight: ts.weight, transform: `rotate(${it.rot || 0}deg)`, transformOrigin: 'center center',
     });
+    const grow = () => { if (!plain) return; ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, ts.size * 1.6 * this.cam.s) + 'px'; };
+    ta.addEventListener('input', grow);
     ta.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.vp.appendChild(ta); ta.focus();
+    const el0 = this.itemsInner.children[this.page.items.indexOf(it)];
+    if (el0) el0.style.visibility = 'hidden';
+    this.vp.appendChild(ta); ta.focus(); grow();
     const before = this.snapshot();
+    let finished = false;
     const done = () => {
+      if (finished) return; finished = true; this._textEdit = null;
       ta.remove();
-      if ((it.text || '') !== ta.value) { this.pushHistory(before); it.text = ta.value; this.markDirty(); }
-      this.renderItems();
+      const changed = (it.text || '') !== ta.value;
+      if (changed) { this.pushHistory(before); it.text = ta.value; }
+      if (plain) {
+        if (!it.text.trim()) { // boş yazı kutusu kalmasın
+          this.page.items = this.page.items.filter((x) => x !== it); this.sel = null;
+        } else {
+          const lines = String(it.text).split('\n').length;
+          const mctx = document.createElement('canvas').getContext('2d');
+          mctx.font = `${ts.weight} ${ts.size}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
+          const longest = Math.max(...it.text.split('\n').map((l) => mctx.measureText(l).width));
+          it.w = Math.max(it.w, Math.min(900, longest + ts.size));
+          const wrapped = wrapCount(mctx, it.text, it.w - 12);
+          it.h = Math.max(lines, wrapped) * ts.size * 1.3 + 12;
+          if (this.sel) this.sel.box = this.selBox(this.sel);
+        }
+      }
+      if (changed || plain) this.markDirty();
+      this.renderItems(); this.renderLive();
     };
+    this._textEdit = done;
     ta.addEventListener('blur', done, { once: true });
   }
+  commitTextEdit() { this._textEdit?.(); }
 
   // ---------- Küçük resimler ----------
   toggleThumbs(force) {
@@ -1065,6 +1196,14 @@ export class Editor {
 }
 
 // ---- yardımcılar ----
+function wrapCount(ctx, text, maxW) {
+  let n = 0;
+  for (const para of String(text).split('\n')) {
+    let line = ''; n++;
+    for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { n++; line = w; } else line = t; }
+  }
+  return n;
+}
 function lineTo(a, b, p) {
   const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 12)); const out = [];
   for (let i = 0; i <= n; i++) out.push(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, p);
