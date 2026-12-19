@@ -434,14 +434,48 @@ export const COVER_DESIGNS = [
   ['solid', 'Düz'], ['stripes', 'Çizgili'], ['dots', 'Puantiye'], ['gingham', 'Kareli'], ['floral', 'Çiçekli'], ['botanical', 'Yapraklar'],
   ['stars', 'Yıldızlı gece'], ['clouds', 'Bulutlar'], ['waves', 'Boho kemer'], ['sunset', 'Gün batımı'], ['marble', 'Mermer'],
   ['confetti', 'Konfeti'], ['leather', 'Deri & lastik'], ['minimal', 'Minimal çizgi'],
+  ['turkiye', 'Ay yıldız'], ['magic', 'Sihirli gece'], ['potion', 'Büyü kitabı'],
 ];
+// Fotoğraf kapaklar: resimler bir kez yüklenip saklanır; yüklenince ekranlar yeniden çizilir.
+const photoCache = new Map();
+export function loadCoverPhoto(src) {
+  if (!src) return Promise.resolve(null);
+  let e = photoCache.get(src);
+  if (!e) {
+    const img = new Image();
+    e = { img, ready: false };
+    e.promise = new Promise((res) => {
+      img.onload = () => { e.ready = true; res(img); window.dispatchEvent(new Event('fn-photo-loaded')); };
+      img.onerror = () => res(null);
+    });
+    img.src = src; photoCache.set(src, e);
+  }
+  return e.promise;
+}
+function drawPhoto(ctx, W, H, src) {
+  const e = photoCache.get(src);
+  if (!e?.ready) { loadCoverPhoto(src); return false; }
+  const im = e.img, k = Math.max(W / im.width, H / im.height);
+  const w = im.width * k, h = im.height * k;
+  ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+  return true;
+}
+function crescent(ctx, cx, cy, r, color, bg) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx + r * 0.25, cy, r * 0.8, 0, Math.PI * 2); ctx.fill();
+}
+function star5(ctx, cx, cy, r, rot = 0) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.382 : r; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
 function mix(hex, to, t) {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
   const c = [16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t));
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
-export function drawCoverArt(ctx, W, H, design, color) {
+export function drawCoverArt(ctx, W, H, design, color, photo) {
   const light = mix(color, '#ffffff', 0.55), dark = mix(color, '#2b2840', 0.35), white = 'rgba(255,255,255,0.55)';
   const R = rand(7);
   ctx.save();
@@ -526,6 +560,47 @@ export function drawCoverArt(ctx, W, H, design, color) {
       for (let i = 0; i < 1600; i++) { ctx.fillStyle = `rgba(0,0,0,${R() * 0.12})`; ctx.fillRect(R() * W, R() * H, 2, 2); }
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]); rrect(ctx, 30, 30, W - 60, H - 60, 30); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#1d1b2c'; ctx.fillRect(W - 120, 0, 34, H);
+      break;
+    }
+    case 'photo':
+      if (!photo || !drawPhoto(ctx, W, H, photo)) {
+        ctx.fillStyle = light; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = `600 ${W * 0.06}px system-ui, sans-serif`; ctx.textAlign = 'center';
+        ctx.fillText(photo ? 'Fotoğraf yükleniyor…' : 'Fotoğraf seç', W / 2, H * 0.7);
+      }
+      break;
+    case 'turkiye': {
+      const red = '#e30a17';
+      ctx.fillStyle = red; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 2;
+      for (let r = 120; r < H * 1.3; r += 70) { ctx.beginPath(); ctx.arc(W * 0.2, H * 0.22, r, 0, Math.PI * 2); ctx.stroke(); }
+      crescent(ctx, W * 0.42, H * 0.2, W * 0.17, '#fff', red);
+      ctx.fillStyle = '#fff'; star5(ctx, W * 0.62, H * 0.2, W * 0.065, -0.3);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillRect(0, H * 0.9, W, H * 0.018);
+      break;
+    }
+    case 'magic': {
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#16123a'); g.addColorStop(0.6, mix(color, '#16123a', 0.55)); g.addColorStop(1, '#2a1f5c');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 160; i++) { ctx.fillStyle = `rgba(255,255,240,${0.3 + R() * 0.7})`; ctx.beginPath(); ctx.arc(R() * W, R() * H * 0.8, 1 + R() * 3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#ffe9a8'; for (let i = 0; i < 9; i++) star5(ctx, R() * W, R() * H * 0.75, 10 + R() * 16, R());
+      crescent(ctx, W * 0.75, H * 0.15, W * 0.1, '#fff3c4', '#1a1540');
+      ctx.fillStyle = '#0d0b24'; ctx.beginPath(); ctx.moveTo(0, H);
+      [[0, 0.86], [0.12, 0.8], [0.22, 0.84], [0.36, 0.74], [0.5, 0.82], [0.64, 0.76], [0.8, 0.84], [0.92, 0.79], [1, 0.83]].forEach(([x, y]) => ctx.lineTo(x * W, y * H));
+      ctx.lineTo(W, H); ctx.fill();
+      break;
+    }
+    case 'potion': {
+      ctx.fillStyle = mix(color, '#3a2416', 0.55); ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 1400; i++) { ctx.fillStyle = `rgba(0,0,0,${R() * 0.1})`; ctx.fillRect(R() * W, R() * H, 2, 2); }
+      ctx.strokeStyle = '#e8c36a'; ctx.lineWidth = 8; rrect(ctx, 50, 50, W - 100, H - 100, 24); ctx.stroke();
+      ctx.lineWidth = 3; rrect(ctx, 74, 74, W - 148, H - 148, 16); ctx.stroke();
+      ctx.fillStyle = '#e8c36a';
+      for (const [x, y] of [[74, 74], [W - 74, 74], [74, H - 74], [W - 74, H - 74]]) star5(ctx, x, y, 26);
+      // ortada göz biçimli süs ve yıldızlar
+      ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(W / 2, H * 0.72, W * 0.2, W * 0.09, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(W / 2, H * 0.72, W * 0.05, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 7; i++) star5(ctx, W / 2 + (i - 3) * 70, H * 0.84, 10 + (i % 2) * 6);
       break;
     }
     case 'minimal':

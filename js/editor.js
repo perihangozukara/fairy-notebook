@@ -14,6 +14,7 @@ import { beautify, smooth, isScribble } from './beautify.js';
 import { recognize, shapePoints, SHAPE_KINDS, CLOSED_SHAPES } from './shapes.js';
 import { exportPdf, downloadBytes, safeFileName, buildTargetResolver } from './pdfio.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
+import { makePhotoSticker, STICKER_SHAPES } from './photosticker.js';
 
 export const INK_COLORS = ['#1d1d1f', '#5b5b66', '#9a9aa5', '#ffffff', '#1f4e9c', '#2f7de1', '#5ac8fa', '#0f8a5f', '#34c759', '#a3d977',
   '#c2185b', '#e8453c', '#ff6b6b', '#ff9f0a', '#ffd60a', '#7b4fd6', '#af52de', '#ff7eb6', '#c69c6d', '#8b5e3c'];
@@ -91,7 +92,8 @@ export class Editor {
       <aside class="thumbs"><div class="thumbs-head"><b>Sayfalar</b><button class="btn small" data-a="thselect">Seç</button><button class="ib" data-a="closethumbs">✕</button></div>
         <div class="thumbs-bar"><button class="btn small" data-a="thall">Tümünü seç</button><span class="th-count">0 sayfa seçili</span><button class="btn small danger" data-a="thdel">${icon('trash', 16)} Sil</button></div>
         <div class="thumbs-grid"></div></aside>
-      <input type="file" class="img-input" accept="image/*" hidden>`;
+      <input type="file" class="img-input" accept="image/*" hidden>
+      <input type="file" class="st-photo-input" accept="image/*" hidden>`;
     const q = (s) => this.root.querySelector(s);
     this.vp = q('.viewport');
     this.cBg = q('.c-bg'); this.cHl = q('.c-hl'); this.cInk = q('.c-ink'); this.cLive = q('.c-live');
@@ -108,6 +110,7 @@ export class Editor {
     // Dokunuştan sonra tarayıcının ürettiği sahte fare olayları açık yazı kutusunu kapatmasın
     ['touchstart', 'touchend'].forEach((ev) => this.vp.addEventListener(ev, (e) => { if (!e.target.closest('.text-edit')) e.preventDefault(); }, { passive: false }));
     q('.img-input').addEventListener('change', (e) => this.onImagePicked(e));
+    q('.st-photo-input').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) this.photoStickerDialog(f); });
     window.addEventListener('resize', () => this.root.classList.contains('active') && this.resize());
     window.addEventListener('keydown', (e) => this.onKey(e));
     this.renderPenbox();
@@ -1389,11 +1392,58 @@ export class Editor {
     if (edit) this.editText(item);
     closePopover();
   }
-  openStickers(anchor) {
-    const box = el(`<div class="stickers">${Object.entries(STICKERS).map(([cat, items]) => `<h4>${cat}</h4><div class="st-grid">${Object.entries(items).map(([k, svg]) => `<button data-k="${k}"><img src="${svgUrl(svg)}" alt=""></button>`).join('')}</div>`).join('')}
-      <p class="muted small">Kendi resmini sticker yapmak için ${icon('image', 14)} Resim ekle düğmesini kullan.</p></div>`);
-    box.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) this.addItem({ type: 'sticker', key: b.dataset.k, w: 150, h: 150 }); };
+  async openStickers(anchor) {
+    const mine = await db.listStickers().catch(() => []);
+    const box = el(`<div class="stickers">
+      <h4>Benim stickerlarım</h4>
+      <div class="st-grid mine"><button class="st-new" data-a="stphoto">${icon('image', 26)}<span>Fotoğraftan<br>sticker yap</span></button>
+        ${mine.map((m) => `<button data-my="${m.id}"><img src="${m.src}" alt=""><i class="st-del" data-mydel="${m.id}" title="Sil">×</i></button>`).join('')}</div>
+      ${Object.entries(STICKERS).map(([cat, items]) => `<h4>${cat}</h4><div class="st-grid">${Object.entries(items).map(([k, svg]) => `<button data-k="${k}"><img src="${svgUrl(svg)}" alt=""></button>`).join('')}</div>`).join('')}</div>`);
+    box.onclick = async (e) => {
+      if (e.target.closest('[data-a=stphoto]')) { closePopover(); return this.root.querySelector('.st-photo-input').click(); }
+      const del = e.target.closest('[data-mydel]');
+      if (del) {
+        e.stopPropagation();
+        const ok = await dialog({ title: 'Sticker silinsin mi?', body: '<p>Bu sticker listenden kalkar. Sayfalara eklediklerin olduğu gibi kalır.</p>', buttons: [{ label: 'Vazgeç', value: false }, { label: 'Sil', value: true, danger: true }] });
+        if (ok) { await db.deleteSticker(del.dataset.mydel); del.closest('button').remove(); }
+        return;
+      }
+      const my = e.target.closest('[data-my]');
+      if (my) { const m = mine.find((x) => x.id === my.dataset.my); if (m) this.addItem({ type: 'image', src: m.src, w: m.w, h: m.h }); return; }
+      const b = e.target.closest('[data-k]'); if (b) this.addItem({ type: 'sticker', key: b.dataset.k, w: 150, h: 150 });
+    };
     popover(anchor, box, { className: 'wide' });
+  }
+  async photoStickerDialog(file) {
+    const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); });
+    const im = await loadImage(url); if (!im) return toast('Resim açılamadı');
+    const st = { shape: LS.get('stShape', 'none'), removeBg: false, border: true, save: true };
+    const body = el(`<div class="form ps">
+      <div class="ps-prev"><img alt=""></div>
+      <div class="lbl">Biçim</div><div class="seg small wrap">${STICKER_SHAPES.map(([id, n]) => `<button type="button" data-sh="${id}">${n}</button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" name="bg"> Arka planı kaldır <small class="muted">(düz, tek renk arka planlarda iyi çalışır)</small></label>
+      <label class="chk"><input type="checkbox" name="border" checked> Beyaz kenar (sticker görünümü)</label>
+      <label class="chk"><input type="checkbox" name="save" checked> “Benim stickerlarım”a kaydet</label>
+      <p class="muted small ps-note"></p></div>`);
+    let result = null;
+    const draw = () => {
+      body.querySelectorAll('[data-sh]').forEach((b) => b.classList.toggle('on', b.dataset.sh === st.shape));
+      result = makePhotoSticker(im, st);
+      body.querySelector('.ps-prev img').src = result.canvas.toDataURL('image/png');
+      body.querySelector('.ps-note').textContent = st.removeBg && result.removedShare < 0.03 ? 'Arka plan ayırt edilemedi; fotoğrafın arka planı karışıksa bu seçenek işe yaramaz. Biçim seçerek kırpabilirsin.' : '';
+    };
+    body.addEventListener('click', (e) => { const b = e.target.closest('[data-sh]'); if (b) { st.shape = b.dataset.sh; LS.set('stShape', st.shape); draw(); } });
+    body.addEventListener('change', () => {
+      st.removeBg = body.querySelector('[name=bg]').checked; st.border = body.querySelector('[name=border]').checked; st.save = body.querySelector('[name=save]').checked; draw();
+    });
+    draw();
+    const ok = await dialog({ title: 'Fotoğraftan sticker', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Sayfaya ekle', value: true, primary: true }] });
+    if (!ok || !result) return;
+    const c = result.canvas, src = c.toDataURL('image/png');
+    const w = 240, h = Math.round((240 * c.height) / c.width);
+    if (st.save) await db.putSticker({ id: uid(), src, w, h, created: Date.now() }).catch((e) => console.warn(e));
+    this.addItem({ type: 'image', src, w, h });
+    toast(st.save ? 'Sticker eklendi ve listene kaydedildi ✨' : 'Sticker eklendi');
   }
   openSticky(anchor) {
     const st = { style: LS.get('stickyStyle', 'classic'), color: LS.get('stickyColor', STICKY_COLORS[0]) };

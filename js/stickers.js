@@ -46,6 +46,40 @@ STICKERS['Günlük'] = {
   camera: S(`<rect x="10" y="30" width="80" height="54" rx="10" fill="#e6dcff" ${OUT}/><path d="M34 30 L40 18 H60 L66 30" fill="#cfc2ff" ${OUT}/><circle cx="50" cy="57" r="16" fill="#fff" ${OUT}/><circle cx="50" cy="57" r="7" fill="#3b3550"/><circle cx="76" cy="42" r="3" fill="#ff7b7b"/>`),
 };
 
+// Türkiye ve millî günler (uygulamaya özel çizim)
+const RED = '#e30a17';
+const moonStar = (cx, cy, r, fill = '#fff', bg = RED) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/><circle cx="${cx + r * 0.25}" cy="${cy}" r="${r * 0.8}" fill="${bg}"/>` +
+  `<path transform="translate(${cx + r * 0.95} ${cy}) rotate(-18) scale(${r / 40})" d="M0 -20 L5.9 -8.1 L19 -6.2 L9.5 3.1 L11.8 16.2 L0 10 L-11.8 16.2 L-9.5 3.1 L-19 -6.2 L-5.9 -8.1Z" fill="${fill}"/>`;
+const badge = (text, sub, fill, ink = '#fff') => S(`<path d="M50 6 L60 14 L73 12 L78 24 L90 30 L87 43 L94 54 L86 64 L87 77 L74 81 L66 92 L54 88 L42 93 L33 83 L20 81 L19 68 L9 59 L15 47 L11 34 L23 28 L28 16 L41 15Z" fill="${fill}" ${OUT}/>` +
+  `<circle cx="50" cy="50" r="31" fill="none" stroke="${ink}" stroke-width="2" stroke-dasharray="3 3"/><text x="50" y="${sub ? 50 : 57}" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="${text.length > 5 ? 15 : 20}" fill="${ink}">${text}</text>` +
+  (sub ? `<text x="50" y="66" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="10" fill="${ink}">${sub}</text>` : ''));
+STICKERS['Türkiye'] = {
+  trflag: S(`<path d="M8 22 Q30 14 52 22 T96 22 V76 Q74 84 52 76 T8 76Z" fill="${RED}" ${OUT}/>${moonStar(40, 49, 17)}`),
+  aystar: S(`<circle cx="50" cy="50" r="42" fill="${RED}" ${OUT}/>${moonStar(42, 50, 24)}`),
+  d23: badge('23', 'NİSAN', '#ff9fb5'),
+  d19: badge('19', 'MAYIS', '#7ec8ff'),
+  d30: badge('30', 'AĞUSTOS', '#ffd45c', '#3b3550'),
+  d29: badge('29', 'EKİM', RED),
+  d10: S(`<path d="M50 10 C68 10 80 24 80 40 C80 60 62 70 56 92 L50 80 L44 92 C38 70 20 60 20 40 C20 24 32 10 50 10Z" fill="#2b2b33" ${OUT}/><text x="50" y="42" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="20" fill="#fff">10</text><text x="50" y="56" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="10" fill="#fff">KASIM</text>`),
+  cay: S(`<path d="M34 26 Q28 46 36 58 Q30 72 34 88 H66 Q70 72 64 58 Q72 46 66 26Z" fill="#fff" fill-opacity=".85" ${OUT}/><path d="M36 44 Q34 52 38 58 Q33 70 36 84 H64 Q67 70 62 58 Q66 52 64 44Z" fill="#c2410c"/><ellipse cx="50" cy="90" rx="26" ry="6" fill="#f2e3d0" ${OUT}/><path d="M42 18 Q38 12 44 6 M56 18 Q52 12 58 6" fill="none" ${OUT}/>`),
+  nazar: S(`<circle cx="50" cy="50" r="42" fill="#1e5bd6" ${OUT}/><circle cx="50" cy="50" r="28" fill="#fff"/><circle cx="50" cy="50" r="18" fill="#7cc7ff"/><circle cx="50" cy="50" r="9" fill="#111"/><circle cx="38" cy="36" r="5" fill="#fff" opacity=".7"/>`),
+  simit: S(`<ellipse cx="50" cy="52" rx="40" ry="34" fill="#c8782f" ${OUT}/><ellipse cx="50" cy="52" rx="15" ry="11" fill="#fff" ${OUT}/>${Array.from({ length: 22 }, (_, i) => { const a = i * 0.29; return `<ellipse cx="${50 + Math.cos(a) * 28}" cy="${52 + Math.sin(a) * 23}" rx="2.4" ry="1.4" fill="#fff3d6" transform="rotate(${a * 57} ${50 + Math.cos(a) * 28} ${52 + Math.sin(a) * 23})"/>`; }).join('')}`),
+  lale: S(`<path d="M50 54 L50 94" ${OUT}/><path d="M50 82 Q34 72 28 78 Q38 90 50 88 M50 76 Q64 64 72 70 Q64 82 50 84" fill="#5bb36d" ${OUT}/><path d="M32 22 Q40 34 50 16 Q60 34 68 22 Q74 46 50 60 Q26 46 32 22Z" fill="${RED}" ${OUT}/>`),
+};
+// Sihir ve büyü (genel temalı, uygulamaya özel çizim)
+STICKERS['Sihirli'] = {
+  wand: S(`<path d="M20 86 L62 44" stroke="#5a3a22" stroke-width="9" stroke-linecap="round"/><path d="M20 86 L30 76" stroke="#e8c36a" stroke-width="9" stroke-linecap="round"/><path d="M72 10 L77 25 L92 27 L80 37 L84 52 L72 44 L60 52 L64 37 L52 27 L67 25Z" fill="#ffd45c" ${OUT}/><circle cx="46" cy="22" r="3" fill="#c9b6ff"/><circle cx="90" cy="62" r="3" fill="#c9b6ff"/>`),
+  hat: S(`<path d="M18 80 L48 10 Q56 30 70 40 L80 80Z" fill="#6a4bc4" ${OUT}/><ellipse cx="50" cy="82" rx="44" ry="10" fill="#5638a8" ${OUT}/><path d="M28 70 Q50 76 76 70" fill="none" stroke="#ffd45c" stroke-width="7"/><path d="M52 40 l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#ffd45c"/>`),
+  crystal: S(`<circle cx="50" cy="44" r="32" fill="#b9e3ff" fill-opacity=".9" ${OUT}/><path d="M34 34 Q38 22 50 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M58 42 l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#c9b6ff"/><path d="M24 92 L32 72 H68 L76 92Z" fill="#8a5a36" ${OUT}/>`),
+  potion: S(`<path d="M42 10 H58 V32 Q80 42 80 64 A30 30 0 0 1 20 64 Q20 42 42 32Z" fill="#fff" fill-opacity=".8" ${OUT}/><path d="M22 62 Q36 54 50 62 T78 62 A28 28 0 0 1 22 62Z" fill="#9b6bff"/><circle cx="40" cy="74" r="4" fill="#fff" opacity=".8"/><circle cx="58" cy="68" r="3" fill="#fff" opacity=".8"/><rect x="38" y="6" width="24" height="9" rx="3" fill="#8a5a36" ${OUT}/>`),
+  cauldron: S(`<ellipse cx="50" cy="42" rx="38" ry="10" fill="#7de07d" ${OUT}/><path d="M12 42 Q12 86 50 86 Q88 86 88 42" fill="#3b3550" ${OUT}/><path d="M24 86 L18 96 M76 86 L82 96" ${OUT}/><circle cx="40" cy="30" r="6" fill="#7de07d" ${OUT}/><circle cx="58" cy="22" r="4" fill="#7de07d" ${OUT}/>`),
+  spellbook: S(`<rect x="16" y="14" width="64" height="76" rx="6" fill="#7a3b3b" ${OUT}/><rect x="80" y="18" width="8" height="68" fill="#f2e3d0" ${OUT}/><path d="M48 34 l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="#e8c36a"/><path d="M22 20 H74 M22 84 H74" stroke="#e8c36a" stroke-width="3"/>`),
+  owl: S(`<ellipse cx="50" cy="56" rx="32" ry="36" fill="#c69c6d" ${OUT}/><path d="M22 30 L30 14 L42 26 M78 30 L70 14 L58 26" fill="#c69c6d" ${OUT}/><circle cx="37" cy="44" r="12" fill="#fff" ${OUT}/><circle cx="63" cy="44" r="12" fill="#fff" ${OUT}/><circle cx="37" cy="44" r="5" fill="#3b3550"/><circle cx="63" cy="44" r="5" fill="#3b3550"/><path d="M46 56 L50 64 L54 56Z" fill="#ffb347" ${OUT}/><path d="M32 72 Q40 78 50 72 Q60 78 68 72" fill="none" stroke="#8a6440" stroke-width="3"/>`),
+  candle: S(`<path d="M50 8 Q62 24 50 34 Q38 24 50 8Z" fill="#ffb347" ${OUT}/><rect x="36" y="36" width="28" height="48" rx="4" fill="#fff6df" ${OUT}/><path d="M40 36 Q42 48 40 52" fill="none" stroke="#f2d9a6" stroke-width="4"/><ellipse cx="50" cy="88" rx="26" ry="6" fill="#c9a36b" ${OUT}/>`),
+  broom: S(`<path d="M80 12 L40 60" stroke="#8a5a36" stroke-width="7" stroke-linecap="round"/><path d="M42 54 L58 70 L30 94 Q14 90 10 80Z" fill="#e8c36a" ${OUT}/><path d="M38 66 L22 86 M46 72 L32 90" stroke="#b8902e" stroke-width="3"/><path d="M38 58 L54 74" stroke="#c0392b" stroke-width="6"/>`),
+  moonstars: S(`<path d="M60 10 A38 38 0 1 0 90 62 A30 30 0 1 1 60 10Z" fill="#fff0a8" ${OUT}/><path d="M24 22 l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#c9b6ff"/><path d="M80 80 l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#ffd45c"/>`),
+};
+
 export function stickerSvg(key) {
   for (const cat of Object.values(STICKERS)) if (cat[key]) return cat[key];
   return STICKERS['Sevimli'].star;
@@ -105,7 +139,7 @@ export const LABEL_STYLES = [
   { id: 'flag', name: 'Bayrak', w: 240, h: 58 }, { id: 'bubble', name: 'Konuşma', w: 250, h: 110 }, { id: 'badge', name: 'Rozet', w: 140, h: 140 },
   { id: 'stamp', name: 'Damga', w: 240, h: 70 },
 ];
-export const LABEL_TEXTS = ['ÖNEMLİ', 'YAPILACAK', 'TOPLANTI', 'RANDEVU', 'DOĞUM GÜNÜ', 'TATİL', 'SPOR', 'OKUL', 'İŞ', 'ALIŞVERİŞ', 'FATURA', 'HEDEF', 'BUGÜN', 'NOT', 'FİKİR', '✓ BİTTİ', '★ FAVORİ', 'ACİL'];
+export const LABEL_TEXTS = ['ÖNEMLİ', 'YAPILACAK', 'TOPLANTI', 'RANDEVU', 'DOĞUM GÜNÜ', 'TATİL', 'SPOR', 'OKUL', 'İŞ', 'ALIŞVERİŞ', 'FATURA', 'HEDEF', 'BUGÜN', 'NOT', 'FİKİR', '✓ BİTTİ', '★ FAVORİ', 'ACİL', 'Yurtta sulh, cihanda sulh', 'Ne mutlu Türk\'üm diyene', '10 KASIM · Saygıyla', 'BAYRAM', 'MİLLÎ GÜN'];
 export function labelSvg(color, w, h, style = 'tag') {
   const r = h / 2;
   let body;

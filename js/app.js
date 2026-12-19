@@ -2,13 +2,13 @@
 import { db, requestPersistence } from './db.js';
 import { newNotebook, newPlanner, COVER_COLORS, PAGE_TEMPLATES, PAPER_COLORS, uid, hasReligiousData, FORMAT_VERSION } from './model.js';
 import { drawPageBackground } from './templates.js';
-import { NOTEBOOK_TYPES, COVER_DESIGNS, drawCoverArt, drawCoverLabel } from './journal-templates.js';
+import { NOTEBOOK_TYPES, COVER_DESIGNS, drawCoverArt, drawCoverLabel, loadCoverPhoto } from './journal-templates.js';
 import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } from './pdfio.js';
 import { makeZip, readZip } from './zip.js';
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 
 class App {
   constructor() {
@@ -20,6 +20,15 @@ class App {
     this.buildLibrary();
     this.refresh();
     requestPersistence();
+    // Fotoğraf kapak yüklenince kitaplığı ve açık defteri yeniden çiz
+    let t = 0;
+    window.addEventListener('fn-photo-loaded', () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (this.lib.classList.contains('active')) this.refresh();
+        if (document.getElementById('editor').classList.contains('active') && this.editor.nb) { this.editor.pcache?.clear(); this.editor.render(); }
+      }, 50);
+    });
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
     window.addEventListener('pagehide', () => this.editor.flushSave());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.editor.flushSave(); });
@@ -199,7 +208,7 @@ class App {
       const nb = list.find((n) => n.id === cv.parentElement.dataset.nb);
       const c = document.createElement('canvas'); c.width = 300; c.height = 400; c.className = 'cover-canvas';
       const ctx = c.getContext('2d'); ctx.setTransform(300 / 1000, 0, 0, 400 / 1414, 0, 0);
-      drawCoverArt(ctx, 1000, 1414, nb.coverDesign, nb.cover);
+      drawCoverArt(ctx, 1000, 1414, nb.coverDesign, nb.cover, nb.coverImage);
       cv.prepend(c);
     });
     if (this.libSelecting) this.updateLibSelection();
@@ -232,21 +241,46 @@ class App {
   }
 
   designPicker(sel) {
-    return `<div class="design-grid">${COVER_DESIGNS.map(([id, name]) => `<button type="button" class="dz ${id === sel ? 'on' : ''}" data-design="${id}"><canvas width="105" height="140"></canvas><span>${name}</span></button>`).join('')}</div>`;
+    const list = [['photo', '📷 Fotoğraftan'], ...COVER_DESIGNS];
+    return `<div class="design-grid">${list.map(([id, name]) => `<button type="button" class="dz ${id === sel ? 'on' : ''} ${id === 'photo' ? 'photo' : ''}" data-design="${id}"><canvas width="105" height="140"></canvas><span>${name}</span></button>`).join('')}</div>
+      <input type="file" class="cover-photo-input" accept="image/*" hidden>`;
   }
-  drawDesigns(body, color) {
+  drawDesigns(body, color, photo) {
     body.querySelectorAll('[data-design] canvas').forEach((c) => {
       const ctx = c.getContext('2d'); ctx.setTransform(105 / 1000, 0, 0, 140 / 1414 * 1.0, 0, 0);
-      drawCoverArt(ctx, 1000, 1414, c.parentElement.dataset.design, color);
+      drawCoverArt(ctx, 1000, 1414, c.parentElement.dataset.design, color, photo);
     });
   }
+  // Seçilen fotoğrafı küçült (en uzun kenar 1200 px, JPEG) ve veri adresi olarak döndür
+  async photoToCover(file) {
+    const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(file); });
+    const im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+    if (!im) return null;
+    const k = Math.min(1, 1200 / Math.max(im.width, im.height));
+    const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
   bindDesign(body, st) {
+    const input = body.querySelector('.cover-photo-input');
+    const select = (id) => { st.design = id; body.querySelectorAll('[data-design]').forEach((x) => x.classList.toggle('on', x.dataset.design === id)); };
+    input.addEventListener('change', async () => {
+      const f = input.files?.[0]; input.value = ''; if (!f) return;
+      const src = await this.photoToCover(f);
+      if (!src) return toast('Fotoğraf açılamadı');
+      st.photo = src; select('photo');
+      await loadCoverPhoto(src); this.drawDesigns(body, st.cover, st.photo);
+    });
     body.addEventListener('click', (e) => {
       const d = e.target.closest('[data-design]');
-      if (d) { st.design = d.dataset.design; body.querySelectorAll('[data-design]').forEach((x) => x.classList.toggle('on', x === d)); }
-      if (e.target.closest('[data-cover]')) this.drawDesigns(body, st.cover);
+      if (d) {
+        if (d.dataset.design === 'photo' && (!st.photo || st.design === 'photo')) input.click();
+        else select(d.dataset.design);
+      }
+      if (e.target.closest('[data-cover]')) this.drawDesigns(body, st.cover, st.photo);
     });
-    this.drawDesigns(body, st.cover);
+    if (st.photo) loadCoverPhoto(st.photo).then(() => this.drawDesigns(body, st.cover, st.photo));
+    this.drawDesigns(body, st.cover, st.photo);
   }
 
   async newNotebookDialog() {
@@ -287,12 +321,13 @@ class App {
     const ok = await dialog({ title: 'Yeni defter', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Oluştur', value: true, primary: true }] });
     if (!ok) return;
     const titleText = body.querySelector('[name=title]').value.trim();
-    if (st.type === 'ajanda') return this.newPlannerDialog({ title: titleText, cover: st.cover, design: st.design, orient: st.orient });
+    if (st.type === 'ajanda') return this.newPlannerDialog({ title: titleText, cover: st.cover, design: st.design, photo: st.photo, orient: st.orient });
     const typeDef = NOTEBOOK_TYPES.find((x) => x.id === st.type);
     const { nb, pages } = newNotebook({
       title: titleText || (st.type === 'blank' ? 'Yeni defter' : typeDef.name), cover: st.cover, defaultTemplate: st.type === 'blank' ? st.tpl : 'lined',
       paper: st.paper, pages: 3, orient: st.orient, type: st.type, coverDesign: st.design,
     });
+    if (st.design === 'photo' && st.photo) nb.coverImage = st.photo;
     if (this.folder && this.folder !== 'all') nb.folderId = this.folder;
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
@@ -303,7 +338,7 @@ class App {
   async newPlannerDialog(pre = {}) {
     const now = new Date();
     const defYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
-    const st = { cover: pre.cover || '#b9a7f5', paper: 'white', orient: pre.orient || 'portrait', layout: 'classic', design: pre.design || 'floral' };
+    const st = { cover: pre.cover || '#b9a7f5', paper: 'white', orient: pre.orient || 'portrait', layout: 'classic', design: pre.design || 'floral', photo: pre.photo };
     const years = [defYear - 1, defYear, defYear + 1, defYear + 2];
     const body = el(`<form class="form" onsubmit="return false">
       <label>Ajanda adı <input name="title" placeholder="${defYear} Ajandam" maxlength="60" value="${esc(pre.title || '')}"></label>
@@ -354,6 +389,7 @@ class App {
       notes: Math.max(0, Math.min(50, +body.querySelector('[name=notes]').value || 0)), paper: st.paper,
       orient: st.orient, layout: st.layout, goals: body.querySelector('[name=goals]').checked, coverDesign: st.design,
     });
+    if (st.design === 'photo' && st.photo) nb.coverImage = st.photo;
     if (this.folder && this.folder !== 'all') nb.folderId = this.folder;
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
@@ -383,11 +419,16 @@ class App {
         if (ok) { nb.title = body.querySelector('input').value.trim() || nb.title; nb.updatedAt = Date.now(); await db.putNotebook(nb); this.refresh(); }
       }
       if (m === 'cover') {
-        const st = { cover: nb.cover, design: nb.coverDesign || 'solid' };
+        const st = { cover: nb.cover, design: nb.coverDesign || 'solid', photo: nb.coverImage };
         const body = el(`<div class="form">${this.designPicker(st.design)}${this.coverPicker(nb.cover)}</div>`);
         this.bindCover(body, st); this.bindDesign(body, st);
         const ok = await dialog({ title: 'Kapak', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
-        if (ok) { nb.cover = st.cover; nb.coverDesign = st.design; nb.updatedAt = Date.now(); await db.putNotebook(nb); this.refresh(); }
+        if (ok) {
+          if (st.design === 'photo' && !st.photo) st.design = 'solid';
+          nb.cover = st.cover; nb.coverDesign = st.design; nb.updatedAt = Date.now();
+          if (st.design === 'photo') nb.coverImage = st.photo; else delete nb.coverImage;
+          await db.putNotebook(nb); this.refresh();
+        }
       }
       if (m === 'dup') {
         const pages = await this.loadPages(nb);

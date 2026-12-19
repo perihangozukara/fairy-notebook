@@ -5,7 +5,7 @@ let dbp = null;
 function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
+    const r = indexedDB.open(DB_NAME, 2);
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains('notebooks')) db.createObjectStore('notebooks', { keyPath: 'id' });
@@ -13,6 +13,7 @@ function open() {
         const s = db.createObjectStore('pages', { keyPath: 'id' });
         s.createIndex('nbId', 'nbId');
       }
+      if (!db.objectStoreNames.contains('stickers')) db.createObjectStore('stickers', { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -52,6 +53,9 @@ export const db = {
       t.oncomplete = () => res(); t.onerror = () => rej(t.error);
     }));
   },
+  async listStickers() { return (await tx('stickers', 'readonly', (t) => req(t.objectStore('stickers').getAll()))).sort((a, b) => b.created - a.created); },
+  async putSticker(st) { return tx('stickers', 'readwrite', (t) => { t.objectStore('stickers').put(st); }); },
+  async deleteSticker(id) { return tx('stickers', 'readwrite', (t) => { t.objectStore('stickers').delete(id); }); },
   async deleteNotebook(id) {
     const pages = await this.getPages(id);
     return open().then((d) => new Promise((res, rej) => {

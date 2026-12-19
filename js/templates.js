@@ -44,7 +44,7 @@ export function drawPageBackground(ctx, page, nb, images) {
   else if (t === 'cornell') drawCornell(ctx, W, H, P, nb);
   else if (t === 'todo') drawTodo(ctx, W, H, P, nb);
   else if (t === 'cover') {
-    drawCoverArt(ctx, W, H, nb?.coverDesign || 'solid', nb?.cover || '#b9a7f5');
+    drawCoverArt(ctx, W, H, nb?.coverDesign || 'solid', nb?.cover || '#b9a7f5', nb?.coverImage);
     const typeName = NOTEBOOK_TYPES.find((x) => x.id === nb?.type)?.name;
     drawCoverLabel(ctx, W, H, nb?.title || 'Defter', nb?.type && nb.type !== 'blank' ? typeName.toLocaleUpperCase('tr-TR') : '');
   }
@@ -144,7 +144,7 @@ const headerBottom = (page) => (isLand(page) ? 112 : 165);
 
 function drawCover(ctx, page, nb, accent) {
   const W = page.w, H = page.h;
-  if (nb.coverDesign) drawCoverArt(ctx, W, H, nb.coverDesign, accent);
+  if (nb.coverDesign) drawCoverArt(ctx, W, H, nb.coverDesign, accent, nb.coverImage);
   else {
     const g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, alpha(accent, 0.95)); g.addColorStop(1, alpha(accent, 0.55));

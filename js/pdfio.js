@@ -1,4 +1,5 @@
 // PDF dışa aktarma (içine düzenlenebilir veri gömülü) ve PDF içe aktarma.
+import { loadCoverPhoto } from './journal-templates.js';
 import {
   PDFDocument, rgb, PDFName, PDFDict, PDFArray, PDFStream, decodePDFRawStream, BlendMode,
 } from '../vendor/pdf-lib.esm.min.js';
@@ -55,6 +56,7 @@ export function buildTargetResolver(pages, nb) {
 }
 
 export async function exportPdf(nb, pages, onProgress = () => {}) {
+  if (nb.coverImage) await loadCoverPhoto(nb.coverImage);
   const doc = await PDFDocument.create();
   doc.setTitle(nb.title || 'Fairy Notebook');
   doc.setCreator('Fairy Notebook');

@@ -5,6 +5,12 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.7.0'da yeni
+- **Fotoğraftan kapak:** Yeni defter / Yeni ajanda / ⋯ → Kapak tasarımı içinde **📷 Fotoğraftan**.
+- **Fotoğraftan sticker:** Sticker panelinde **Fotoğraftan sticker yap**: biçim (daire, kalp, yıldız, yuvarlak köşe), düz arka planı kaldırma, beyaz kenar. Yapılanlar **Benim stickerlarım** listesinde saklanır.
+- **Yeni sticker setleri:** Türkiye (bayrak, ay yıldız, 23 Nisan, 19 Mayıs, 30 Ağustos, 29 Ekim, 10 Kasım, çay, nazar boncuğu, simit, lale) ve Sihirli (asa, büyücü şapkası, kristal küre, iksir, kazan, büyü kitabı, baykuş, mum, süpürge, ay).
+- **Yeni kapaklar:** Ay yıldız, Sihirli gece, Büyü kitabı. Yeni etiketler: "Yurtta sulh, cihanda sulh", "Ne mutlu Türk'üm diyene", "10 KASIM · Saygıyla".
+
 ## 1.6.0'da yeni
 - **Toplu indirme:** Kitaplıkta **Seç** → defterleri işaretle → **İndir**. Birden fazla defter tek ZIP dosyasında iner (içinde her defter düzenlenebilir PDF).
 - **Toplu silme:** Aynı seçimle **Sil**.
