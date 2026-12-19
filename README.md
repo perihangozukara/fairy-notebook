@@ -5,6 +5,15 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.3.0'da yeni
+- **Defter türleri:** Yeni defter → adı yaz → türü seç. Her tür kendi hazır sayfalarıyla gelir:
+  Boş defter, Niyet, Rutin, Ajanda, Günlük tutma, Kelime ezberi, Okuma, Bütçe, Yemek & alışveriş, Ders
+- **27 yeni sayfa şablonu** (Sayfa ekle menüsünde gruplu): niyet sayfası, olumlamalar, 3·6·9 yöntemi, 21 günlük niyet, hayal panosu,
+  günlük rutin, alışkanlık takibi, haftalık rutin, sevgili günlük, şükür, ay sonu değerlendirmesi, ruh hâli takvimi,
+  kelime listesi, kelime kartları, tekrar takvimi, okuma listesi, kitap notları, aylık bütçe, harcama takibi,
+  haftalık yemek planı, alışveriş listesi, ders çalışma planı, öncelik matrisi, SMART hedef — hepsi dikey ve yatay
+- **14 kapak tasarımı:** düz, çizgili, puantiye, kareli, çiçekli, yapraklar, yıldızlı gece, bulutlar, boho kemer, gün batımı, mermer, konfeti, deri & lastik, minimal çizgi (10 renkle); kitaplıkta da görünür, ⋯ → Kapak tasarımı ile değişir
+
 ## 1.2.0'da yeni
 - **6 günlük sayfa türü:** günlük planlayıcı, günlük not (tam sayfa çizgili), şükür ve ruh hâli, saatlik program (06:00–23:00), düz boş, noktalı
 - Ajandada **+ → Günlük sayfa ekle**: tarihi seç, türe dokun. Seçtiğin tür hatırlanır; takvimde güne dokununca da o tür gelir.

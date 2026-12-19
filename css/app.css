@@ -185,3 +185,21 @@ input, select, textarea { font: inherit; color: inherit; -webkit-user-select: te
 .layout-cards button b { font-size: 15px; }
 .layout-cards button small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .layout-cards button.on { border-color: var(--accent); background: #f0ecff; }
+
+/* ---- 1.3 defter türleri ve kapaklar ---- */
+.type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ty { border: 2px solid transparent; background: #f4f2fa; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.ty .em { font-size: 24px; }
+.ty b { font-size: 14.5px; }
+.ty small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.ty.on { border-color: var(--accent); background: #f0ecff; }
+.design-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; margin-bottom: 6px; }
+.dz { border: 2px solid transparent; background: transparent; border-radius: 12px; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #5d5875; }
+.dz canvas { width: 100%; height: auto; border-radius: 4px 10px 10px 4px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.dz.on { border-color: var(--accent); background: #f0ecff; }
+.cover.art { background: none; }
+.cover-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover.art .band { z-index: 1; }
+.cover.art .cover-label { z-index: 1; }
+.lbl2.grp { margin: 14px 0 6px; font-size: 14px; color: var(--accent); }
+.modal .addpage h3 { margin-top: 18px; }

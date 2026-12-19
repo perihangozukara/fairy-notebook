@@ -2,11 +2,12 @@
 import { db, requestPersistence } from './db.js';
 import { newNotebook, newPlanner, COVER_COLORS, PAGE_TEMPLATES, PAPER_COLORS, uid, hasReligiousData, FORMAT_VERSION } from './model.js';
 import { drawPageBackground } from './templates.js';
+import { NOTEBOOK_TYPES, COVER_DESIGNS, drawCoverArt, drawCoverLabel } from './journal-templates.js';
 import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } from './pdfio.js';
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 class App {
   constructor() {
@@ -63,13 +64,21 @@ class App {
     }
     shelf.innerHTML = list.map((nb) => `
       <div class="card" data-nb="${nb.id}">
-        <div class="cover" style="--c:${nb.cover}">
+        <div class="cover ${nb.coverDesign ? 'art' : ''}" style="--c:${nb.cover}" ${nb.coverDesign ? `data-design="${nb.coverDesign}"` : ''}>
           <span class="band"></span>
           <div class="cover-label">${nb.kind === 'planner' ? `<b class="yr">${nb.year}</b>` : ''}<span>${esc(nb.title)}</span></div>
         </div>
         <div class="card-info"><div><b>${esc(nb.title)}</b><small>${nb.kind === 'planner' ? 'Ajanda' : 'Defter'} · ${nb.pageIds.length} sayfa · ${new Date(nb.updatedAt).toLocaleDateString('tr-TR')}</small></div>
           <button class="ib card-more" title="Seçenekler">${icon('more', 20)}</button></div>
       </div>`).join('');
+    // Desenli kapakları çiz
+    shelf.querySelectorAll('.cover.art').forEach((cv) => {
+      const nb = list.find((n) => n.id === cv.parentElement.dataset.nb);
+      const c = document.createElement('canvas'); c.width = 300; c.height = 400; c.className = 'cover-canvas';
+      const ctx = c.getContext('2d'); ctx.setTransform(300 / 1000, 0, 0, 400 / 1414, 0, 0);
+      drawCoverArt(ctx, 1000, 1414, nb.coverDesign, nb.cover);
+      cv.prepend(c);
+    });
   }
 
   async loadPages(nb) {
@@ -98,13 +107,37 @@ class App {
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-cover]'); if (!b) return; state.cover = b.dataset.cover; body.querySelectorAll('[data-cover]').forEach((x) => x.classList.toggle('on', x === b)); });
   }
 
+  designPicker(sel) {
+    return `<div class="design-grid">${COVER_DESIGNS.map(([id, name]) => `<button type="button" class="dz ${id === sel ? 'on' : ''}" data-design="${id}"><canvas width="105" height="140"></canvas><span>${name}</span></button>`).join('')}</div>`;
+  }
+  drawDesigns(body, color) {
+    body.querySelectorAll('[data-design] canvas').forEach((c) => {
+      const ctx = c.getContext('2d'); ctx.setTransform(105 / 1000, 0, 0, 140 / 1414 * 1.0, 0, 0);
+      drawCoverArt(ctx, 1000, 1414, c.parentElement.dataset.design, color);
+    });
+  }
+  bindDesign(body, st) {
+    body.addEventListener('click', (e) => {
+      const d = e.target.closest('[data-design]');
+      if (d) { st.design = d.dataset.design; body.querySelectorAll('[data-design]').forEach((x) => x.classList.toggle('on', x === d)); }
+      if (e.target.closest('[data-cover]')) this.drawDesigns(body, st.cover);
+    });
+    this.drawDesigns(body, st.cover);
+  }
+
   async newNotebookDialog() {
-    const st = { cover: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)], tpl: 'lined', paper: 'white', orient: 'portrait' };
+    const st = { cover: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)], tpl: 'lined', paper: 'white', orient: 'portrait', type: 'blank', design: 'solid' };
     const body = el(`<form class="form" onsubmit="return false">
-      <label>Defter adı <input name="title" placeholder="Örn. Ders notları" maxlength="60"></label>
-      <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
-      <div class="lbl">Sayfa türü <small class="muted">(her yeni sayfada değiştirebilirsin)</small></div>
-      <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button type="button" class="tpl ${t.id === st.tpl ? 'on' : ''}" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
+      <label>Defter adı <input name="title" placeholder="Örn. Niyet defterim" maxlength="60"></label>
+      <div class="lbl">Defter türü <small class="muted">— içindeki hazır sayfalar türe göre gelir</small></div>
+      <div class="type-grid">${NOTEBOOK_TYPES.map((t) => `<button type="button" class="ty ${t.id === st.type ? 'on' : ''}" data-type="${t.id}"><span class="em">${t.icon}</span><b>${t.name}</b><small>${t.desc}</small></button>`).join('')}</div>
+      <div class="lbl">Kapak</div>
+      ${this.designPicker(st.design)}
+      ${this.coverPicker(st.cover)}
+      <div class="blank-only">
+        <div class="lbl">Sayfa türü <small class="muted">(her yeni sayfada değiştirebilirsin)</small></div>
+        <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button type="button" class="tpl ${t.id === st.tpl ? 'on' : ''}" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
+      </div>
       <div class="lbl">Kâğıt rengi</div>
       <div class="seg">${Object.entries(PAPER_COLORS).map(([k, v]) => `<button type="button" data-paper="${k}" class="${k === st.paper ? 'on' : ''}">${v.name}</button>`).join('')}</div>
       <div class="lbl">Sayfa yönü</div>
@@ -113,7 +146,15 @@ class App {
     const drawTpls = () => body.querySelectorAll('.tpl canvas').forEach((c, i) => { const ctx = c.getContext('2d'); ctx.setTransform(0.09, 0, 0, 0.09, 0, 0); drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, { paper: st.paper }); });
     drawTpls();
     this.bindCover(body, st);
+    this.bindDesign(body, st);
     body.addEventListener('click', (e) => {
+      const ty = e.target.closest('[data-type]');
+      if (ty) {
+        st.type = ty.dataset.type; body.querySelectorAll('[data-type]').forEach((x) => x.classList.toggle('on', x === ty));
+        body.querySelector('.blank-only').style.display = st.type === 'blank' ? '' : 'none';
+        const def = NOTEBOOK_TYPES.find((x) => x.id === st.type);
+        if (def?.cover) { st.design = def.cover; body.querySelectorAll('[data-design]').forEach((x) => x.classList.toggle('on', x.dataset.design === st.design)); }
+      }
       const t = e.target.closest('[data-tpl]'); const p = e.target.closest('[data-paper]');
       if (t) { st.tpl = t.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach((x) => x.classList.toggle('on', x === t)); }
       if (p) { st.paper = p.dataset.paper; body.querySelectorAll('[data-paper]').forEach((x) => x.classList.toggle('on', x === p)); drawTpls(); }
@@ -121,19 +162,26 @@ class App {
     });
     const ok = await dialog({ title: 'Yeni defter', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Oluştur', value: true, primary: true }] });
     if (!ok) return;
-    const { nb, pages } = newNotebook({ title: body.querySelector('[name=title]').value.trim() || 'Yeni defter', cover: st.cover, defaultTemplate: st.tpl, paper: st.paper, pages: 3, orient: st.orient });
+    const titleText = body.querySelector('[name=title]').value.trim();
+    if (st.type === 'ajanda') return this.newPlannerDialog({ title: titleText, cover: st.cover, design: st.design, orient: st.orient });
+    const typeDef = NOTEBOOK_TYPES.find((x) => x.id === st.type);
+    const { nb, pages } = newNotebook({
+      title: titleText || (st.type === 'blank' ? 'Yeni defter' : typeDef.name), cover: st.cover, defaultTemplate: st.type === 'blank' ? st.tpl : 'lined',
+      paper: st.paper, pages: 3, orient: st.orient, type: st.type, coverDesign: st.design,
+    });
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
     await this.editor.open(nb, pages, 0);
+    toast(`${nb.title}: ${pages.length} sayfa hazır ✨`);
   }
 
-  async newPlannerDialog() {
+  async newPlannerDialog(pre = {}) {
     const now = new Date();
     const defYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
-    const st = { cover: '#b9a7f5', paper: 'white', orient: 'portrait', layout: 'classic' };
+    const st = { cover: pre.cover || '#b9a7f5', paper: 'white', orient: pre.orient || 'portrait', layout: 'classic', design: pre.design || 'floral' };
     const years = [defYear - 1, defYear, defYear + 1, defYear + 2];
     const body = el(`<form class="form" onsubmit="return false">
-      <label>Ajanda adı <input name="title" placeholder="${defYear} Ajandam" maxlength="60"></label>
+      <label>Ajanda adı <input name="title" placeholder="${defYear} Ajandam" maxlength="60" value="${esc(pre.title || '')}"></label>
       <label>Yıl <select name="year">${years.map((y) => `<option ${y === defYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
       <div class="lbl">Ajanda düzeni</div>
       <div class="layout-cards">
@@ -142,7 +190,7 @@ class App {
       </div>
       <div class="lbl">Sayfa yönü</div>
       <div class="orient"><button type="button" data-or="portrait" class="on"><i style="width:28px;height:40px"></i>Dikey</button><button type="button" data-or="landscape"><i style="width:40px;height:28px"></i>Yatay</button></div>
-      <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
+      <div class="lbl">Kapak</div>${this.designPicker(st.design)}${this.coverPicker(st.cover)}
       <div class="lbl">İçinde olacaklar</div>
       <div class="checks">
         <label class="chk"><input type="checkbox" checked disabled> Kapak, yıllık bakış ve 12 aylık takvim (resmî tatiller işaretli)</label>
@@ -160,6 +208,8 @@ class App {
     const note = () => { const y = +body.querySelector('[name=year]').value; body.querySelector('.yrnote').textContent = hasReligiousData(y) ? '' : `Not: ${y} için dinî bayram tarihleri henüz uygulamada yok; sabit resmî tatiller işaretlenir.`; };
     note(); body.querySelector('[name=year]').addEventListener('change', note);
     this.bindCover(body, st);
+    this.bindDesign(body, st);
+    if (st.orient === 'landscape') body.querySelectorAll('[data-or]').forEach((x) => x.classList.toggle('on', x.dataset.or === 'landscape'));
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-ws]'); if (b) { ws = +b.dataset.ws; body.querySelectorAll('[data-ws]').forEach((x) => x.classList.toggle('on', x === b)); }
       const o = e.target.closest('[data-or]'); if (o) { st.orient = o.dataset.or; body.querySelectorAll('[data-or]').forEach((x) => x.classList.toggle('on', x === o)); }
@@ -177,7 +227,7 @@ class App {
       title: body.querySelector('[name=title]').value.trim() || `${year} Ajandam`, cover: st.cover, year, weekStart: ws,
       weekly: body.querySelector('[name=weekly]').checked, daily: body.querySelector('[name=daily]').checked,
       notes: Math.max(0, Math.min(50, +body.querySelector('[name=notes]').value || 0)), paper: st.paper,
-      orient: st.orient, layout: st.layout, goals: body.querySelector('[name=goals]').checked,
+      orient: st.orient, layout: st.layout, goals: body.querySelector('[name=goals]').checked, coverDesign: st.design,
     });
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
@@ -191,7 +241,7 @@ class App {
       <button data-m="open">Aç</button>
       <button data-m="pdf">${icon('pdf', 18)} PDF olarak indir</button>
       <button data-m="rename">Yeniden adlandır</button>
-      <button data-m="cover">Kapak rengi</button>
+      <button data-m="cover">Kapak tasarımı</button>
       <button data-m="dup">${icon('copy', 18)} Kopyasını oluştur</button>
       <button data-m="del" class="danger">${icon('trash', 18)} Sil</button></div>`);
     box.onclick = async (e) => {
@@ -205,9 +255,11 @@ class App {
         if (ok) { nb.title = body.querySelector('input').value.trim() || nb.title; nb.updatedAt = Date.now(); await db.putNotebook(nb); this.refresh(); }
       }
       if (m === 'cover') {
-        const st = { cover: nb.cover }; const body = el(`<div>${this.coverPicker(nb.cover)}</div>`); this.bindCover(body, st);
-        const ok = await dialog({ title: 'Kapak rengi', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
-        if (ok) { nb.cover = st.cover; await db.putNotebook(nb); this.refresh(); }
+        const st = { cover: nb.cover, design: nb.coverDesign || 'solid' };
+        const body = el(`<div class="form">${this.designPicker(st.design)}${this.coverPicker(nb.cover)}</div>`);
+        this.bindCover(body, st); this.bindDesign(body, st);
+        const ok = await dialog({ title: 'Kapak', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
+        if (ok) { nb.cover = st.cover; nb.coverDesign = st.design; nb.updatedAt = Date.now(); await db.putNotebook(nb); this.refresh(); }
       }
       if (m === 'dup') {
         const pages = await this.loadPages(nb);

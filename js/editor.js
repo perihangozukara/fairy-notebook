@@ -4,6 +4,7 @@ import {
   PAGE_TEMPLATES, newPageFor, pageTitle, plannerSortKey, uid, iso, parseIso, weekStartOf, TR_MONTHS, holidayOf,
 } from './model.js';
 import { drawPageBackground, plannerLinks, DAY_STYLES } from './templates.js';
+import { TEMPLATE_GROUPS } from './journal-templates.js';
 import {
   TOOLS, drawStrokes, drawStroke, strokePath, clearStrokeCaches, strokeBBox, distToSeg, pointInPoly, loadImage,
   itemImageSrc, renderPageCanvas, setUserSmoothing,
@@ -896,7 +897,6 @@ export class Editor {
     const defDate = cur.date || (cur.week) || (cur.month != null ? iso(new Date(this.nb.year, cur.month, 1)) : '') || iso(new Date(Math.max(new Date(this.nb.year || 2027, 0, 1), Math.min(new Date(), new Date(this.nb.year || 2027, 11, 31)))));
     const body = el(`<div class="addpage">
       <p class="muted">Sayfa türünü seç. Yeni sayfa ${planner ? 'tarih sırasına ya da bu sayfadan sonraya' : 'bu sayfadan sonraya'} eklenir.</p>
-      <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
       ${planner ? `<h3>Ajanda sayfası</h3>
       <div class="planner-add">
         <label>Tarih <input type="date" value="${defDate}" min="${this.nb.year}-01-01" max="${this.nb.year}-12-31"></label>
@@ -904,11 +904,10 @@ export class Editor {
         <div class="tpl-grid day-grid">${DAY_STYLES.map((d) => `<button class="tpl" data-day="${d.id}"><canvas width="90" height="127"></canvas><span>${d.name}</span></button>`).join('')}</div>
         <div class="btns"><button class="btn" data-p="p-week">Haftalık sayfa</button><button class="btn" data-p="p-month">Aylık sayfa</button><button class="btn" data-p="p-notes">Not sayfası</button></div>
       </div>` : ''}
+      <h3>Sayfa şablonları</h3>
+      ${templateGridHtml()}
       <label class="chk"><input type="checkbox" class="atend"> Sona ekle</label></div>`);
-    body.querySelectorAll('[data-tpl] canvas').forEach((c, i) => {
-      const ctx = c.getContext('2d'); ctx.scale(0.09, 0.09);
-      drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, this.nb);
-    });
+    drawTemplateThumbs(body, this.nb);
     body.querySelectorAll('[data-day] canvas').forEach((c, i) => {
       const ctx = c.getContext('2d'); ctx.scale(0.09, 0.09);
       drawPageBackground(ctx, { template: 'p-day', w: 1000, h: 1414, meta: { year: this.nb.year, date: defDate.length === 10 ? defDate : iso(new Date()), style: DAY_STYLES[i].id } }, this.nb);
@@ -1000,8 +999,8 @@ export class Editor {
     popover(anchor, box, { className: 'menu-pop' });
   }
   async changeTemplate() {
-    const body = el(`<div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>`);
-    body.querySelectorAll('canvas').forEach((c, i) => { const ctx = c.getContext('2d'); ctx.scale(0.09, 0.09); drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, this.nb); });
+    const body = el(`<div class="addpage">${templateGridHtml()}</div>`);
+    drawTemplateThumbs(body, this.nb);
     const p = dialog({ title: 'Sayfa türünü değiştir', body, buttons: [{ label: 'Vazgeç', value: null }] });
     body.onclick = (e) => {
       const b = e.target.closest('[data-tpl]'); if (!b) return;
@@ -1212,6 +1211,24 @@ export class Editor {
 }
 
 // ---- yardımcılar ----
+// Bütün sayfa şablonları, gruplu (Temel + hazır şablonlar)
+function allTemplateGroups() { return [{ name: 'Temel', items: PAGE_TEMPLATES.map((t) => [t.id, t.name]) }, ...TEMPLATE_GROUPS]; }
+function templateGridHtml() {
+  return allTemplateGroups().map((g) => `<div class="lbl2 grp">${g.name}</div><div class="tpl-grid">${g.items.map(([id, name]) => `<button class="tpl" data-tpl="${id}"><canvas width="90" height="127"></canvas><span>${name}</span></button>`).join('')}</div>`).join('');
+}
+function drawTemplateThumbs(root, nb) {
+  const cs = [...root.querySelectorAll('[data-tpl] canvas')];
+  let i = 0;
+  const step = () => { // tek seferde değil, parça parça çiz (arayüz donmasın)
+    const end = Math.min(cs.length, i + 6);
+    for (; i < end; i++) {
+      const c = cs[i]; const ctx = c.getContext('2d'); ctx.setTransform(0.09, 0, 0, 0.09, 0, 0);
+      drawPageBackground(ctx, { template: c.parentElement.dataset.tpl, w: 1000, h: 1414 }, nb);
+    }
+    if (i < cs.length) requestAnimationFrame(step);
+  };
+  step();
+}
 function wrapCount(ctx, text, maxW) {
   let n = 0;
   for (const para of String(text).split('\n')) {

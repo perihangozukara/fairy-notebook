@@ -1,4 +1,5 @@
 // Fairy Notebook — veri modeli, şablon listesi, takvim yardımcıları, ajanda üretici
+import { EXTRA_TEMPLATE_NAMES, NOTEBOOK_TYPES } from './journal-templates.js';
 export const PAGE_W = 1000;
 export const PAGE_H = 1414; // A4 oranı (1 : 1.414)
 export const FORMAT = 'fairy-notebook';
@@ -91,23 +92,26 @@ export function newPage(template, extra = {}) {
 export const dimsFor = (nb) => (nb?.orient === 'landscape' ? { w: PAGE_H, h: PAGE_W } : { w: PAGE_W, h: PAGE_H });
 export function newPageFor(nb, template, extra = {}) { return newPage(template, { ...dimsFor(nb), ...extra }); }
 
-export function newNotebook({ title, cover, defaultTemplate = 'lined', paper = 'white', pages = 1, orient = 'portrait' }) {
+export function newNotebook({ title, cover, defaultTemplate = 'lined', paper = 'white', pages = 1, orient = 'portrait', type = 'blank', coverDesign = null }) {
   const nb = {
     id: uid(), kind: 'notebook', title: title || 'Yeni defter', cover: cover || COVER_COLORS[0],
-    defaultTemplate, paper, orient, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
+    defaultTemplate, paper, orient, type, coverDesign, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
   };
   const pageObjs = [];
-  for (let i = 0; i < pages; i++) pageObjs.push(newPageFor(nb, defaultTemplate));
+  if (coverDesign) pageObjs.push(newPageFor(nb, 'cover'));
+  const typeDef = NOTEBOOK_TYPES.find((x) => x.id === type);
+  if (typeDef && Array.isArray(typeDef.pages)) typeDef.pages.forEach((t) => pageObjs.push(newPageFor(nb, t)));
+  else for (let i = 0; i < pages; i++) pageObjs.push(newPageFor(nb, defaultTemplate));
   nb.pageIds = pageObjs.map((p) => p.id);
   return { nb, pages: pageObjs };
 }
 
 // Ajanda üretici: yılı seç, bütün sayfalar oluşsun
 // layout: 'classic' (yıllık + aylık + haftalık) ya da 'monthly' (her ay tek geniş sayfa)
-export function newPlanner({ title, cover, year, weekStart = 1, weekly = true, daily = false, notes = 6, paper = 'white', orient = 'portrait', layout = 'classic', goals = true }) {
+export function newPlanner({ title, cover, year, weekStart = 1, weekly = true, daily = false, notes = 6, paper = 'white', orient = 'portrait', layout = 'classic', goals = true, coverDesign = null }) {
   const nb = {
     id: uid(), kind: 'planner', title: title || (year + ' Ajandam'), cover: cover || COVER_COLORS[0],
-    defaultTemplate: 'dot', paper, year, weekStart, orient, layout, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
+    defaultTemplate: 'dot', paper, year, weekStart, orient, layout, coverDesign, createdAt: Date.now(), updatedAt: Date.now(), pageIds: [],
   };
   if (layout === 'monthly') weekly = false;
   const newPage = (t, extra) => newPageFor(nb, t, extra);
@@ -178,6 +182,7 @@ export function pageTitle(page) {
     }
     case 'p-notes': return 'Notlar';
     case 'pdf': return 'PDF sayfası';
-    default: return (PAGE_TEMPLATES.find((x) => x.id === t) || { name: 'Sayfa' }).name;
+    case 'cover': return 'Kapak';
+    default: return EXTRA_TEMPLATE_NAMES[t] || (PAGE_TEMPLATES.find((x) => x.id === t) || { name: 'Sayfa' }).name;
   }
 }

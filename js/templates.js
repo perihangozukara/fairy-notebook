@@ -3,6 +3,7 @@ import {
   PAPER_COLORS, LINE_GAP, TR_MONTHS, TR_MONTHS_SHORT, TR_DAYS, TR_DAYS_SHORT, holidayOf, iso, parseIso,
   addDays, weekStartOf, isoWeekNumber, daysInMonth, trUpper,
 } from './model.js';
+import { drawExtraTemplate, drawCoverArt, drawCoverLabel, NOTEBOOK_TYPES } from './journal-templates.js';
 
 const SANS = '"Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
 const SERIF = '"Iowan Old Style", "Palatino", Georgia, serif';
@@ -42,7 +43,13 @@ export function drawPageBackground(ctx, page, nb, images) {
   else if (t === 'dot') drawDots(ctx, 50, 50, W - 50, H - 50, P);
   else if (t === 'cornell') drawCornell(ctx, W, H, P, nb);
   else if (t === 'todo') drawTodo(ctx, W, H, P, nb);
+  else if (t === 'cover') {
+    drawCoverArt(ctx, W, H, nb?.coverDesign || 'solid', nb?.cover || '#b9a7f5');
+    const typeName = NOTEBOOK_TYPES.find((x) => x.id === nb?.type)?.name;
+    drawCoverLabel(ctx, W, H, nb?.title || 'Defter', nb?.type && nb.type !== 'blank' ? typeName.toLocaleUpperCase('tr-TR') : '');
+  }
   else if (t.startsWith('p-')) drawPlannerPage(ctx, page, nb, P);
+  else drawExtraTemplate(ctx, page, nb, P);
   ctx.restore();
 }
 
@@ -137,11 +144,14 @@ const headerBottom = (page) => (isLand(page) ? 112 : 165);
 
 function drawCover(ctx, page, nb, accent) {
   const W = page.w, H = page.h;
-  const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, alpha(accent, 0.95)); g.addColorStop(1, alpha(accent, 0.55));
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  for (let i = 0; i < 26; i++) { const x = (i * 397) % W, y = (i * 613) % H, r = 2 + (i % 4) * 2; star(ctx, x, y, r * 2, r); }
+  if (nb.coverDesign) drawCoverArt(ctx, W, H, nb.coverDesign, accent);
+  else {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, alpha(accent, 0.95)); g.addColorStop(1, alpha(accent, 0.55));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let i = 0; i < 26; i++) { const x = (i * 397) % W, y = (i * 613) % H, r = 2 + (i % 4) * 2; star(ctx, x, y, r * 2, r); }
+  }
   const bw = Math.min(W - 240, 760), bh = 420, bx = (W - bw) / 2, by = (H - bh) / 2;
   ctx.fillStyle = 'rgba(255,255,255,0.92)'; rrect(ctx, bx, by, bw, bh, 40); ctx.fill();
   ctx.textAlign = 'center';
