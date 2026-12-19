@@ -1,5 +1,5 @@
 // Çevrimdışı çalışma: önce internetten en yeni sürümü dener, yoksa kayıtlı kopyayı kullanır.
-const CACHE = 'fairy-notebook-v6';
+const CACHE = 'fairy-notebook-v7';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-512.png',
   'js/app.js', 'js/editor.js', 'js/model.js', 'js/templates.js', 'js/render.js', 'js/stickers.js', 'js/db.js',

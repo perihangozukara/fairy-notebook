@@ -281,3 +281,16 @@ input, select, textarea { font: inherit; color: inherit; -webkit-user-select: te
 [data-theme="dark"] .add-grid button { background: #2c2a38; color: var(--ink); }
 [data-theme="dark"] .tour-ic { background: #34304a; }
 @media (max-width: 600px) { .addbtn span { display: none; } .addbtn { padding: 0 8px; } }
+
+/* ---- toplu sayfa seçimi ---- */
+.thumbs-head { gap: 8px; }
+.thumbs-head b { flex: 1; }
+.btn.small { padding: 6px 12px; font-size: 13.5px; border-radius: 10px; }
+.btn:disabled { opacity: .45; }
+.thumbs-bar { display: none; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.thumbs.selecting .thumbs-bar { display: flex; }
+.th-count { flex: 1; font-size: 13px; color: var(--muted); text-align: center; }
+.th { position: relative; }
+.thumbs.selecting .th::after { content: ''; position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.18); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.thumbs.selecting .th.picked::after { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12l4 4 8-8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.thumbs.selecting .th.picked .thc { border-color: var(--accent); }

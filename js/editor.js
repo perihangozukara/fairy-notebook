@@ -88,7 +88,9 @@ export class Editor {
         <button class="ib today" data-a="today" title="Bugün">${icon('today')}</button>
         <button class="zoomv" data-a="zoom100" title="Genişliğe sığdır">100%</button>
       </div>
-      <aside class="thumbs"><div class="thumbs-head"><b>Sayfalar</b><button class="ib" data-a="closethumbs">✕</button></div><div class="thumbs-grid"></div></aside>
+      <aside class="thumbs"><div class="thumbs-head"><b>Sayfalar</b><button class="btn small" data-a="thselect">Seç</button><button class="ib" data-a="closethumbs">✕</button></div>
+        <div class="thumbs-bar"><button class="btn small" data-a="thall">Tümünü seç</button><span class="th-count">0 sayfa seçili</span><button class="btn small danger" data-a="thdel">${icon('trash', 16)} Sil</button></div>
+        <div class="thumbs-grid"></div></aside>
       <input type="file" class="img-input" accept="image/*" hidden>`;
     const q = (s) => this.root.querySelector(s);
     this.vp = q('.viewport');
@@ -449,7 +451,10 @@ export class Editor {
       back: () => this.app.showLibrary(),
       undo: () => this.undo(), redo: () => this.redo(),
       prev: () => this.goTo(this.idx - 1), next: () => this.goTo(this.idx + 1),
-      pages: () => this.toggleThumbs(), closethumbs: () => this.toggleThumbs(false),
+      pages: () => this.toggleThumbs(), closethumbs: () => { this.setThumbSelect(false); this.toggleThumbs(false); },
+      thselect: () => this.setThumbSelect(!this.thumbSelecting),
+      thall: () => this.thumbSelectAll(),
+      thdel: () => this.deleteSelectedPages(),
       addpage: () => this.addPageDialog(),
       more: () => this.openMenu(ab),
       stickers: () => this.openStickers(ab),
@@ -1519,7 +1524,15 @@ export class Editor {
     if (this._thumbsFor !== this.nb.id || this.thumbsDirty || this.thumbsGrid.children.length !== this.pages.length) {
       this._thumbsFor = this.nb.id; this.thumbsDirty = false;
       this.thumbsGrid.innerHTML = this.pages.map((p, i) => `<button class="th" data-i="${i}"><div class="thc" style="aspect-ratio:${p.w}/${p.h}"></div><span>${i + 1} · ${esc(pageTitle(p))}</span></button>`).join('');
-      this.thumbsGrid.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) { this.goTo(+b.dataset.i); if (window.innerWidth < 900) this.toggleThumbs(false); } };
+      this.thumbsGrid.onclick = (e) => {
+        const b = e.target.closest('[data-i]'); if (!b) return;
+        if (this.thumbSelecting) { // seçim modu: dokununca işaretle
+          const id = this.pages[+b.dataset.i].id;
+          this.thumbSel.has(id) ? this.thumbSel.delete(id) : this.thumbSel.add(id);
+          return this.updateThumbSelection();
+        }
+        this.goTo(+b.dataset.i); if (window.innerWidth < 900) this.toggleThumbs(false);
+      };
       this.io?.disconnect();
       this.io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) this.drawThumb(en.target); }), { root: this.thumbsGrid });
       this.thumbsGrid.querySelectorAll('.th').forEach((t) => this.io.observe(t));
@@ -1534,6 +1547,43 @@ export class Editor {
     t._v = p._v || 0;
     const c = await renderPageCanvas(p, this.nb, 0.16);
     const holder = t.querySelector('.thc'); holder.innerHTML = ''; holder.appendChild(c);
+  }
+  setThumbSelect(on) {
+    this.thumbSelecting = on; this.thumbSel = new Set();
+    this.thumbs.classList.toggle('selecting', on);
+    this.root.querySelector('[data-a=thselect]').textContent = on ? 'Bitti' : 'Seç';
+    this.updateThumbSelection();
+  }
+  thumbSelectAll() {
+    const all = this.thumbSel.size === this.pages.length;
+    this.thumbSel = new Set(all ? [] : this.pages.map((p) => p.id));
+    this.updateThumbSelection();
+  }
+  updateThumbSelection() {
+    const sel = this.thumbSel || new Set();
+    this.thumbsGrid.querySelectorAll('.th').forEach((t) => t.classList.toggle('picked', sel.has(this.pages[+t.dataset.i]?.id)));
+    this.root.querySelector('.th-count').textContent = `${sel.size} sayfa seçili`;
+    this.root.querySelector('[data-a=thall]').textContent = sel.size === this.pages.length && sel.size ? 'Seçimi kaldır' : 'Tümünü seç';
+    this.root.querySelector('[data-a=thdel]').disabled = !sel.size;
+  }
+  async deleteSelectedPages() {
+    const sel = this.thumbSel; if (!sel?.size) return;
+    if (sel.size >= this.pages.length) return toast('Defterde en az bir sayfa kalmalı. Bir sayfanın seçimini kaldır.');
+    const ok = await dialog({ title: `${sel.size} sayfa silinsin mi?`, body: '<p>Seçili sayfalar ve üzerlerindeki yazılar silinecek. Bu işlem geri alınamaz.</p>',
+      buttons: [{ label: 'Vazgeç', value: false }, { label: `${sel.size} sayfayı sil`, value: true, danger: true }] });
+    if (!ok) return;
+    this.commitTextEdit?.(); this.flushSave();
+    const curId = this.page.id;
+    const removed = this.pages.filter((p) => sel.has(p.id));
+    this.pages = this.pages.filter((p) => !sel.has(p.id));
+    for (const p of removed) { await db.deletePage(p.id); this.history.delete(p.id); this.pcache?.delete(p.id); }
+    await this.saveStructure();
+    let ni = this.pages.findIndex((p) => p.id === curId);
+    if (ni < 0) ni = Math.min(this.idx, this.pages.length - 1);
+    this.thumbsDirty = true; this.setThumbSelect(false);
+    await this.goTo(ni);
+    this.buildThumbs();
+    toast(`${removed.length} sayfa silindi`);
   }
   markThumbs() {
     if (!this.thumbs.classList.contains('open')) return;

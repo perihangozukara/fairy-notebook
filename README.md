@@ -5,6 +5,9 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.5.1'de yeni
+- **Toplu sayfa silme:** Sayfalar panelinde **Seç** → sayfalara dokunarak işaretle (ya da **Tümünü seç**) → **Sil**
+
 ## 1.5.0'da yeni
 - **Sayfalar alt alta akar:** parmakla kaydır, hızlı kaydırınca ataletle devam eder; dokunduğun sayfaya yazarsın. Eski tek sayfa görünümü ⋯ menüsünde
 - **Sade araç çubuğu:** yazma araçları üstte; sticker, not, etiket, süs bandı, yazı kutusu ve resim tek **+ Ekle** menüsünde. Dikey iPad'e sığar

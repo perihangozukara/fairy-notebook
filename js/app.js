@@ -7,7 +7,7 @@ import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } 
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 
 class App {
   constructor() {
