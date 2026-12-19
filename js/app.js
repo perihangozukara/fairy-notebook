@@ -7,13 +7,15 @@ import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } 
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 class App {
   constructor() {
     this.lib = document.getElementById('library');
     this.editor = new Editor(document.getElementById('editor'), this);
     this.lastPages = JSON.parse(localStorage.getItem('fn.lastPages') || '{}');
+    this.applyLook();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => this.applyLook());
     this.buildLibrary();
     this.refresh();
     requestPersistence();
@@ -34,9 +36,15 @@ class App {
           <button class="btn primary" data-a="newnb">${icon('book', 18)} Yeni defter</button>
           <button class="btn primary alt" data-a="newpl">${icon('calendar', 18)} Yeni ajanda</button>
           <button class="btn" data-a="import">${icon('upload', 18)} PDF yükle</button>
+          <button class="ib" data-a="look" title="Görünüm">${icon('palette', 20)}</button>
           <button class="ib" data-a="help" title="Yardım">?</button>
         </div>
       </header>
+      <div class="lib-tools">
+        <div class="search">${icon('search', 18)}<input type="search" class="q" placeholder="Defterlerde ara…"></div>
+        <select class="sort"><option value="updated">Son değişen</option><option value="created">Yeni oluşturulan</option><option value="title">Ada göre (A–Z)</option></select>
+      </div>
+      <div class="folders"></div>
       ${standalone ? '' : `<div class="tip">${icon('wand', 18)}<div><b>İpucu:</b> iPad'de Safari'de <b>Paylaş → Ana Ekrana Ekle</b> de. Uygulama tam ekran açılır ve notların daha güvenli saklanır. Yedek için defteri <b>PDF olarak indir</b>; PDF'i sonra buraya yükleyince yazmaya devam edersin.</div></div>`}
       <section class="shelf"></section>
       <footer class="lib-foot">Fairy Notebook ${APP_VERSION} · Notların yalnızca bu cihazda saklanır.</footer>
@@ -47,19 +55,122 @@ class App {
       if (a === 'newpl') this.newPlannerDialog();
       if (a === 'import') this.lib.querySelector('.pdf-input').click();
       if (a === 'help') this.showHelp();
+      if (a === 'look') this.lookMenu(e.target.closest('[data-a]'));
+      const f = e.target.closest('[data-folder]');
+      if (f) {
+        const id = f.dataset.folder;
+        if (id === '+') return this.folderDialog();
+        if (id === this.folder && id !== 'all') return this.folderMenu(f, id);
+        this.folder = id; localStorage.setItem('fn.folder', id); return this.refresh();
+      }
       const card = e.target.closest('[data-nb]');
       if (card && e.target.closest('.card-more')) return this.cardMenu(e.target.closest('.card-more'), card.dataset.nb);
       if (card) this.openNotebook(card.dataset.nb);
     });
+    this.lib.querySelector('.q').addEventListener('input', () => this.refresh());
+    const sortEl = this.lib.querySelector('.sort'); sortEl.value = localStorage.getItem('fn.sort') || 'updated';
+    sortEl.addEventListener('change', () => { localStorage.setItem('fn.sort', sortEl.value); this.refresh(); });
     this.lib.querySelector('.pdf-input').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) this.importPdf(f); });
   }
 
+  // ---- Klasörler ----
+  get folders() { try { return JSON.parse(localStorage.getItem('fn.folders') || '[]'); } catch { return []; } }
+  set folders(v) { localStorage.setItem('fn.folders', JSON.stringify(v)); }
+  renderFolders(all) {
+    const fs = this.folders;
+    if (this.folder !== 'all' && !fs.some((f) => f.id === this.folder)) this.folder = 'all';
+    const count = (id) => all.filter((n) => (id === 'all' ? true : n.folderId === id)).length;
+    this.lib.querySelector('.folders').innerHTML =
+      `<button class="chip ${this.folder === 'all' ? 'on' : ''}" data-folder="all">Tümü <i>${count('all')}</i></button>` +
+      fs.map((f) => `<button class="chip ${this.folder === f.id ? 'on' : ''}" data-folder="${f.id}"><span class="dot" style="background:${f.color}"></span>${esc(f.name)} <i>${count(f.id)}</i>${this.folder === f.id ? ' ⋯' : ''}</button>`).join('') +
+      `<button class="chip add" data-folder="+">+ Klasör</button>`;
+  }
+  async folderDialog(edit) {
+    const colors = ['#b9a7f5', '#f7a8c4', '#9fd8c8', '#ffd28a', '#a9cdf5', '#ff8a8a', '#c7d59a', '#3b3550'];
+    const st = { color: edit?.color || colors[0] };
+    const body = el(`<form class="form" onsubmit="return false"><label>Klasör adı <input name="n" maxlength="40" value="${esc(edit?.name || '')}" placeholder="Örn. Okul"></label>
+      <div class="lbl">Renk</div><div class="swatches">${colors.map((c) => `<button type="button" class="sw ${c === st.color ? 'on' : ''}" data-fc="${c}" style="background:${c}"></button>`).join('')}</div></form>`);
+    body.addEventListener('click', (e) => { const b = e.target.closest('[data-fc]'); if (b) { st.color = b.dataset.fc; body.querySelectorAll('[data-fc]').forEach((x) => x.classList.toggle('on', x === b)); } });
+    const ok = await dialog({ title: edit ? 'Klasörü düzenle' : 'Yeni klasör', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
+    if (!ok) return;
+    const name = body.querySelector('[name=n]').value.trim() || 'Klasör';
+    const fs = this.folders;
+    if (edit) Object.assign(fs.find((f) => f.id === edit.id), { name, color: st.color });
+    else { const f = { id: uid(), name, color: st.color }; fs.push(f); this.folder = f.id; localStorage.setItem('fn.folder', f.id); }
+    this.folders = fs; this.refresh();
+  }
+  folderMenu(anchor, id) {
+    const f = this.folders.find((x) => x.id === id);
+    const box = el(`<div class="menu"><button data-m="edit">Adını ve rengini değiştir</button><button data-m="del" class="danger">${icon('trash', 18)} Klasörü sil</button></div>`);
+    box.onclick = async (e) => {
+      const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; closePopover();
+      if (m === 'edit') this.folderDialog(f);
+      if (m === 'del') {
+        const ok = await dialog({ title: 'Klasör silinsin mi?', body: '<p>Yalnızca klasör silinir. İçindeki defterler <b>Tümü</b>\'nde kalır.</p>', buttons: [{ label: 'Vazgeç', value: false }, { label: 'Sil', value: true, danger: true }] });
+        if (!ok) return;
+        this.folders = this.folders.filter((x) => x.id !== id);
+        for (const nb of this.notebooks.filter((n) => n.folderId === id)) { delete nb.folderId; await db.putNotebook(nb); }
+        this.folder = 'all'; this.refresh();
+      }
+    };
+    popover(anchor, box);
+  }
+  async moveToFolder(nb) {
+    const fs = this.folders;
+    if (!fs.length) { toast('Önce bir klasör oluştur (+ Klasör)'); return; }
+    const body = el(`<div class="menu">${[{ id: '', name: 'Klasörsüz (Tümü)', color: '#ddd' }, ...fs].map((f) => `<button data-to="${f.id}"><span class="dot" style="background:${f.color}"></span> ${esc(f.name)}${(nb.folderId || '') === f.id ? ' ✓' : ''}</button>`).join('')}</div>`);
+    const p = dialog({ title: 'Klasöre taşı', body, buttons: [{ label: 'Vazgeç', value: null }] });
+    body.onclick = async (e) => {
+      const b = e.target.closest('[data-to]'); if (!b) return;
+      if (b.dataset.to) nb.folderId = b.dataset.to; else delete nb.folderId;
+      await db.putNotebook(nb);
+      document.querySelector('.modal-wrap')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      this.refresh(); toast('Taşındı');
+    };
+    return p;
+  }
+  // ---- Görünüm: tema ve vurgu rengi ----
+  applyLook() {
+    const theme = localStorage.getItem('fn.theme') || 'light';
+    const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const acc = localStorage.getItem('fn.accent');
+    if (acc) document.documentElement.style.setProperty('--accent', acc); else document.documentElement.style.removeProperty('--accent');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#16151d' : '#f6f3ff');
+  }
+  lookMenu(anchor) {
+    const theme = localStorage.getItem('fn.theme') || 'light', acc = localStorage.getItem('fn.accent') || '#7b61ff';
+    const accents = ['#7b61ff', '#e2569b', '#1f9e8a', '#e07a2e', '#2f7de1', '#5d5875'];
+    const box = el(`<div class="pen-ed"><div class="lbl2">Tema</div>
+      <div class="seg">${[['light', 'Açık'], ['dark', 'Koyu'], ['auto', 'Otomatik']].map(([k, n]) => `<button data-th="${k}" class="${k === theme ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="lbl2">Vurgu rengi</div>
+      <div class="swatches">${accents.map((c) => `<button class="sw ${c === acc ? 'on' : ''}" data-ac="${c}" style="background:${c}"></button>`).join('')}</div>
+      <small class="muted">Sayfaların kâğıt rengi defterin kendi ayarıdır; tema yalnızca uygulamanın çerçevesini değiştirir.</small></div>`);
+    box.onclick = (e) => {
+      const t = e.target.closest('[data-th]'); const a = e.target.closest('[data-ac]');
+      if (t) { localStorage.setItem('fn.theme', t.dataset.th); box.querySelectorAll('[data-th]').forEach((x) => x.classList.toggle('on', x === t)); }
+      if (a) { localStorage.setItem('fn.accent', a.dataset.ac); box.querySelectorAll('[data-ac]').forEach((x) => x.classList.toggle('on', x === a)); }
+      this.applyLook();
+    };
+    popover(anchor, box);
+  }
+
   async refresh() {
-    const list = (await db.listNotebooks()).sort((a, b) => b.updatedAt - a.updatedAt);
-    this.notebooks = list;
+    const all = await db.listNotebooks();
+    this.folder = this.folder || localStorage.getItem('fn.folder') || 'all';
+    this.renderFolders(all);
+    const q = (this.lib.querySelector('.q')?.value || '').trim().toLocaleLowerCase('tr-TR');
+    const sort = localStorage.getItem('fn.sort') || 'updated';
+    const list = all
+      .filter((n) => this.folder === 'all' || n.folderId === this.folder)
+      .filter((n) => !q || n.title.toLocaleLowerCase('tr-TR').includes(q))
+      .sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title, 'tr') : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
+    this.notebooks = all;
     const shelf = this.lib.querySelector('.shelf');
     if (!list.length) {
-      shelf.innerHTML = `<div class="empty"><p>Henüz defterin yok.</p><p class="muted">Yukarıdan <b>Yeni defter</b> ya da <b>Yeni ajanda</b> oluştur.</p></div>`;
+      shelf.innerHTML = all.length
+        ? `<div class="empty"><p>Burada defter yok.</p><p class="muted">${q ? 'Aramayı değiştir ya da temizle.' : 'Yeni bir defter oluştur ya da ⋯ → Klasöre taşı ile buraya defter ekle.'}</p></div>`
+        : `<div class="empty"><p>Henüz defterin yok.</p><p class="muted">Yukarıdan <b>Yeni defter</b> ya da <b>Yeni ajanda</b> oluştur.</p></div>`;
       return;
     }
     shelf.innerHTML = list.map((nb) => `
@@ -169,6 +280,7 @@ class App {
       title: titleText || (st.type === 'blank' ? 'Yeni defter' : typeDef.name), cover: st.cover, defaultTemplate: st.type === 'blank' ? st.tpl : 'lined',
       paper: st.paper, pages: 3, orient: st.orient, type: st.type, coverDesign: st.design,
     });
+    if (this.folder && this.folder !== 'all') nb.folderId = this.folder;
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
     await this.editor.open(nb, pages, 0);
@@ -229,6 +341,7 @@ class App {
       notes: Math.max(0, Math.min(50, +body.querySelector('[name=notes]').value || 0)), paper: st.paper,
       orient: st.orient, layout: st.layout, goals: body.querySelector('[name=goals]').checked, coverDesign: st.design,
     });
+    if (this.folder && this.folder !== 'all') nb.folderId = this.folder;
     await db.saveAll(nb, pages);
     this.lib.classList.remove('active');
     await this.editor.open(nb, pages, 0);
@@ -242,12 +355,14 @@ class App {
       <button data-m="pdf">${icon('pdf', 18)} PDF olarak indir</button>
       <button data-m="rename">Yeniden adlandır</button>
       <button data-m="cover">Kapak tasarımı</button>
+      <button data-m="folder">${icon('pages', 18)} Klasöre taşı</button>
       <button data-m="dup">${icon('copy', 18)} Kopyasını oluştur</button>
       <button data-m="del" class="danger">${icon('trash', 18)} Sil</button></div>`);
     box.onclick = async (e) => {
       const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
       closePopover();
       if (m === 'open') this.openNotebook(id);
+      if (m === 'folder') this.moveToFolder(nb);
       if (m === 'pdf') this.exportNotebook(nb, await this.loadPages(nb));
       if (m === 'rename') {
         const body = el(`<form class="form" onsubmit="return false"><label>Yeni ad <input name="t" value="${esc(nb.title)}" maxlength="60"></label></form>`);
@@ -351,6 +466,10 @@ class App {
       <li><b>İki parmakla dokun:</b> geri al. <b>Üç parmakla dokun:</b> yinele.</li>
       <li><b>Sayfa değiştir:</b> sayfa ekrana sığmışken parmağınla hızlıca sağa/sola kaydır ya da alttaki oklar.</li>
       <li><b>Düz çizgi ve şekiller:</b> çizimin sonunda kalemi yarım saniye beklet. Çizgi dümdüz olur; daire, dikdörtgen, üçgen, kalp, yıldız ve baklava düzgün şekle dönüşür.</li>
+      <li><b>Ezber bandı:</b> bant aracını seç, yazının üstüne sürükle. Banda dokununca açılır, tekrar dokununca kapanır.</li>
+      <li><b>Daire çizerek seç:</b> kalemle yazının etrafına daire çiz ve kalemi yarım saniye beklet; yazı seçilir.</li>
+      <li><b>Şekil aracı:</b> şekil düğmesine iki kez dokun, şekli seç; sayfada sürükleyerek çiz. "İçini doldur" ile renkli olur.</li>
+      <li><b>Kilitle:</b> sticker ya da notu seç → Kilitle. Açmak için El aracıyla dokun → Kilidi aç.</li>
       <li><b>Klavyeyle yazı:</b> T aracını seç, sayfada yazmak istediğin yere dokun. Arka planı yoktur; seçince renk ve boyut değişir.</li>
       <li><b>El aracındayken</b> Apple Pencil ile boş bir yere yazmaya başlarsan kendiliğinden kaleme geçer.</li>
       <li><b>Etiketler:</b> etiket düğmesinde 7 biçim, 12 renk ve hazır etiketler (ÖNEMLİ, TOPLANTI, DOĞUM GÜNÜ…) var.</li>

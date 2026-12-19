@@ -96,3 +96,30 @@ export function recognize(flat) {
   out.push(out[0], out[1], 0.5);
   return { kind: bestK, name: SHAPES[bestK].name, pts: out };
 }
+
+// Menüden seçilen şekil: (x1,y1)-(x2,y2) kutusuna çizilir
+export const SHAPE_KINDS = [['line', 'Çizgi'], ['arrow', 'Ok'], ['rect', 'Dikdörtgen'], ['ellipse', 'Daire'], ['triangle', 'Üçgen'], ['diamond', 'Baklava'], ['star', 'Yıldız'], ['heart', 'Kalp']];
+export function shapePoints(kind, x1, y1, x2, y2) {
+  const out = [];
+  const push = (x, y) => out.push(Math.round(x * 10) / 10, Math.round(y * 10) / 10, 0.5);
+  const seg = (ax, ay, bx, by) => { const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 10)); for (let i = 0; i <= n; i++) push(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n); };
+  if (kind === 'line' || kind === 'arrow') {
+    seg(x1, y1, x2, y2);
+    if (kind === 'arrow') {
+      const a = Math.atan2(y2 - y1, x2 - x1), L = Math.min(40, Math.hypot(x2 - x1, y2 - y1) * 0.35);
+      const w1 = [x2 - L * Math.cos(a - 0.45), y2 - L * Math.sin(a - 0.45)], w2 = [x2 - L * Math.cos(a + 0.45), y2 - L * Math.sin(a + 0.45)];
+      seg(x2, y2, w1[0], w1[1]); seg(w1[0], w1[1], x2, y2); seg(x2, y2, w2[0], w2[1]);
+    }
+    return out;
+  }
+  const bx = Math.min(x1, x2), by = Math.min(y1, y2), w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
+  let prev = null;
+  for (const [u, v] of SHAPES[kind].make()) {
+    const x = bx + u * w, y = by + v * h;
+    if (prev && Math.hypot(x - prev[0], y - prev[1]) < 3) continue;
+    push(x, y); prev = [x, y];
+  }
+  out.push(out[0], out[1], 0.5);
+  return out;
+}
+export const CLOSED_SHAPES = new Set(['rect', 'ellipse', 'triangle', 'diamond', 'star', 'heart']);

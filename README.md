@@ -5,6 +5,17 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.4.0'da yeni
+- **Ezber bandı:** yazının üstüne sürükle, bant yazıyı kapatır; banda dokununca açılır / kapanır (kelime ezberi için)
+- **Daire çizerek seçme:** yazının etrafına daire çiz ve kalemi beklet → seçilir; kalemdeyken de taşınır
+- **Seçici silgi:** hepsini / yalnız kalemi / yalnız fosforluyu sil
+- **Kilitleme:** sticker, resim ve notlar kilitlenince yanlışlıkla kaymaz (El aracıyla dokun → Kilidi aç)
+- **Şekil aracı:** çizgi, ok, dikdörtgen, daire, üçgen, baklava, yıldız, kalp; içini renkle doldurma
+- **Avuç içi koruması:** kalem ekrandayken ve kalktıktan hemen sonra parmak dokunuşları yok sayılır (yanlışlıkla geri alma, sayfa kayması olmaz)
+- **Yakınlaştırma yüzdesi:** alttaki çubukta; dokununca %100'e döner
+- **Kitaplık:** klasörler (renkli), arama, sıralama
+- **Görünüm:** açık / koyu / otomatik tema ve 6 vurgu rengi
+
 ## 1.3.0'da yeni
 - **Defter türleri:** Yeni defter → adı yaz → türü seç. Her tür kendi hazır sayfalarıyla gelir:
   Boş defter, Niyet, Rutin, Ajanda, Günlük tutma, Kelime ezberi, Okuma, Bütçe, Yemek & alışveriş, Ders

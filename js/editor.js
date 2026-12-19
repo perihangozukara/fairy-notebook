@@ -11,7 +11,7 @@ import {
 } from './render.js';
 import { STICKERS, TAPE_PATTERNS, TAPE_COLORS, STICKY_COLORS, STICKY_STYLES, LABEL_COLORS, LABEL_STYLES, LABEL_TEXTS, tapeSvg, stickySvg, labelSvg, svgUrl, itemTextStyle } from './stickers.js';
 import { beautify, smooth, isScribble } from './beautify.js';
-import { recognize } from './shapes.js';
+import { recognize, shapePoints, SHAPE_KINDS, CLOSED_SHAPES } from './shapes.js';
 import { exportPdf, downloadBytes, safeFileName, buildTargetResolver } from './pdfio.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
@@ -33,7 +33,7 @@ export class Editor {
     this.root = root; this.app = app;
     this.presets = LS.get('presets', DEFAULT_PRESETS);
     this.presetIdx = LS.get('presetIdx', 0);
-    this.settings = Object.assign({ finger: 'auto', smoothing: 0.5, scribble: true, holdLine: true, snapLines: true, eraserMode: 'stroke', eraserSize: 18 }, LS.get('settings', {}));
+    this.settings = Object.assign({ finger: 'auto', smoothing: 0.5, scribble: true, holdLine: true, snapLines: true, eraserMode: 'stroke', eraserSize: 18, eraserTarget: 'all', circleLasso: true, shapeKind: 'rect', shapeFill: false, maskColor: '#f7a8c4' }, LS.get('settings', {}));
     setUserSmoothing(this.settings.smoothing);
     this.penSeen = LS.get('penSeen', false);
     this.tool = 'draw';
@@ -65,6 +65,8 @@ export class Editor {
           <button class="ib tool" data-tool="eraser" title="Silgi">${icon('eraser')}</button>
           <button class="ib tool" data-tool="lasso" title="Kement (seç)">${icon('lasso')}</button>
           <button class="ib tool" data-tool="select" title="El / öğe seç">${icon('hand')}</button>
+          <button class="ib tool" data-tool="shape" title="Şekil (tekrar dokun: şekil seç)">${icon('shape')}</button>
+          <button class="ib tool" data-tool="mask" title="Ezber bandı (tekrar dokun: renk)">${icon('mask')}</button>
           <span class="sep"></span>
           <button class="ib" data-a="stickers" title="Sticker">${icon('sticker')}</button>
           <button class="ib" data-a="sticky" title="Yapışkan not">${icon('note')}</button>
@@ -79,6 +81,7 @@ export class Editor {
         <div class="items-layer"><div class="items-inner"></div></div>
         <canvas class="c-hl"></canvas>
         <canvas class="c-ink"></canvas>
+        <div class="items-layer masks-layer"><div class="items-inner masks-inner"></div></div>
         <canvas class="c-live"></canvas>
         <div class="sel-menu"></div>
       </div>
@@ -87,13 +90,14 @@ export class Editor {
         <button class="pageinfo" data-a="pages"></button>
         <button class="ib" data-a="next">${icon('right')}</button>
         <button class="ib today" data-a="today" title="Bugün">${icon('today')}</button>
+        <button class="zoomv" data-a="zoom100" title="Genişliğe sığdır">100%</button>
       </div>
       <aside class="thumbs"><div class="thumbs-head"><b>Sayfalar</b><button class="ib" data-a="closethumbs">✕</button></div><div class="thumbs-grid"></div></aside>
       <input type="file" class="img-input" accept="image/*" hidden>`;
     const q = (s) => this.root.querySelector(s);
     this.vp = q('.viewport');
     this.cBg = q('.c-bg'); this.cHl = q('.c-hl'); this.cInk = q('.c-ink'); this.cLive = q('.c-live');
-    this.itemsInner = q('.items-inner'); this.selMenu = q('.sel-menu');
+    this.itemsInner = q('.items-inner:not(.masks-inner)'); this.masksInner = q('.masks-inner'); this.selMenu = q('.sel-menu');
     this.thumbs = q('.thumbs'); this.thumbsGrid = q('.thumbs-grid');
     this.selMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -183,7 +187,9 @@ export class Editor {
   renderLive() {
     const ctx = this.cLive.getContext('2d'); this.clear(ctx); this.setCtx(ctx);
     const a = this.action;
-    if (a?.type === 'draw' && a.stroke.pts.length >= 3) {
+    if (a?.type === 'shapedraw' && Math.hypot(a.end.x - a.start.x, a.end.y - a.start.y) > 4) drawStroke(ctx, this.shapeStroke(a));
+    if (a?.type === 'maskdraw') { const r = maskRect(a); ctx.fillStyle = this.settings.maskColor; ctx.globalAlpha = 0.7; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1; }
+    if (a?.type === 'draw' && a.stroke.pts.length >= 3 && !a.circleSel) {
       if (a.stroke.t === 'hl') ctx.globalCompositeOperation = 'multiply';
       clearStrokeCaches(a.stroke); drawStroke(ctx, a.stroke);
       ctx.globalCompositeOperation = 'source-over';
@@ -204,9 +210,14 @@ export class Editor {
   // ---------- Öğeler (DOM) ----------
   renderItems() {
     const p = this.page;
-    this.itemsInner.style.width = p.w + 'px'; this.itemsInner.style.height = p.h + 'px';
-    this.itemsInner.innerHTML = '';
+    for (const L of [this.itemsInner, this.masksInner]) { L.style.width = p.w + 'px'; L.style.height = p.h + 'px'; L.innerHTML = ''; }
     for (const it of p.items) {
+      if (it.type === 'mask') {
+        const m = document.createElement('div');
+        m.className = 'item mask' + (it.covered === false ? ' open' : '');
+        m.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;--mc:${it.color || '#f7a8c4'}`;
+        this.masksInner.appendChild(m); continue;
+      }
       const d = document.createElement('div');
       d.className = 'item ' + it.type;
       d.style.cssText = `left:${it.x}px;top:${it.y}px;width:${it.w}px;height:${it.h}px;transform:rotate(${it.rot || 0}deg)`;
@@ -226,7 +237,9 @@ export class Editor {
   }
   positionItems() {
     const { s, x, y } = this.cam;
-    this.itemsInner.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+    this.itemsInner.style.transform = this.masksInner.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+    const zb = this.root.querySelector('.zoomv');
+    if (zb && this.page) zb.textContent = Math.round((s / Math.min((this.vw - 24) / this.page.w, 3)) * 100) + '%';
   }
 
   // ---------- Sayfa gezintisi ----------
@@ -327,6 +340,9 @@ export class Editor {
     const tb = e.target.closest('[data-tool]');
     if (tb) {
       if (tb.dataset.tool === 'eraser' && this.tool === 'eraser') return this.openEraserMenu(tb);
+      if (tb.dataset.tool === 'shape' && this.tool === 'shape') return this.openShapeMenu(tb);
+      if (tb.dataset.tool === 'mask' && this.tool === 'mask') return this.openMaskMenu(tb);
+      if (tb.dataset.tool === 'mask' && !LS.get('maskTold', false)) { LS.set('maskTold', true); toast('Ezber bandı: yazının üstüne sürükle. Banda dokununca açılır / kapanır.', 4000); }
       return this.setTool(tb.dataset.tool);
     }
     const ab = e.target.closest('[data-a]');
@@ -345,6 +361,7 @@ export class Editor {
       label: () => this.openLabels(ab),
       image: () => this.root.querySelector('.img-input').click(),
       today: () => this.navigateTarget({ kind: 'day', date: iso(new Date()) }),
+      zoom100: () => { this.fitWidth(); this.clampCam(); this.render(); },
     };
     map[a]?.();
   }
@@ -370,6 +387,13 @@ export class Editor {
     if (e.button > 0 && e.pointerType === 'mouse') return;
     try { this.vp.setPointerCapture(e.pointerId); } catch { /* sentetik olay */ }
     if (e.pointerType === 'pen' && !this.penSeen) { this.penSeen = true; LS.set('penSeen', true); }
+    if (e.pointerType === 'pen') this.penDown = true;
+    // Avuç içi koruması: kalem ekrandayken ya da az önce kalktıysa parmak dokunuşlarını yok say
+    if (e.pointerType === 'touch' && this.penSeen && this.settings.finger !== 'on') {
+      const recent = performance.now() - (this.lastPenUp || 0) < 500;
+      const big = (e.width || 0) > 40 && (e.height || 0) > 40;
+      if (this.penDown || recent || big) return;
+    }
     const touchCount = [...this.pointers.values()].filter((p) => p.type === 'touch').length + (e.pointerType === 'touch' ? 1 : 0);
     this.pointers.set(e.pointerId, { type: e.pointerType, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: performance.now() });
 
@@ -381,8 +405,13 @@ export class Editor {
     }
     if (this.action) return; // başka bir çizim sürüyor
     const w = this.toWorld(e);
+    // Ezber bandına dokununca aç / kapat
+    if (this.tool !== 'select' && this.tool !== 'eraser') {
+      const m = this.hitMask(w);
+      if (m) { this.action = { type: 'masktap', pointerId: e.pointerId, m, start: w, moved: false }; return; }
+    }
     // Seçim kutusu tutamakları
-    if (this.sel && (this.tool === 'lasso' || this.tool === 'select')) {
+    if (this.sel && this.tool !== 'eraser') {
       const h = this.hitSelection(w);
       if (h) {
         const only = this.sel.items.size === 1 && !this.sel.strokes.size ? [...this.sel.items][0] : null;
@@ -393,14 +422,19 @@ export class Editor {
       if (!(this.tool === 'select' && this.hitItem(w))) { this.sel = null; this.renderLive(); }
     }
     if (this.tool === 'draw') this.startDraw(e, w);
+    else if (this.tool === 'shape') this.action = { type: 'shapedraw', pointerId: e.pointerId, start: w, end: w };
+    else if (this.tool === 'mask') this.action = { type: 'maskdraw', pointerId: e.pointerId, start: w, end: w };
     else if (this.tool === 'eraser') this.startErase(e, w);
     else if (this.tool === 'lasso') this.action = { type: 'lasso', pointerId: e.pointerId, poly: [[w.x, w.y]] };
     else if (this.tool === 'text') this.action = { type: 'texttap', pointerId: e.pointerId, w };
     else if (this.tool === 'select') {
       const it = this.hitItem(w);
+      const locked = !it && this.hitItem(w, true);
       if (it) {
         this.sel = this.makeSel(new Set(), new Set([it]));
         this.startTransform('move', w, e);
+      } else if (locked) {
+        this.sel = this.makeSel(new Set(), new Set([locked])); this.sel.locked = true; this.renderLive();
       } else if (e.pointerType === 'pen') {
         // El aracındayken kalemle boş yere yazınca doğrudan kaleme geç
         this.setTool('draw'); this.startDraw(e, w);
@@ -427,11 +461,14 @@ export class Editor {
     } else if (a.type === 'lasso') {
       const w = this.toWorld(e); a.poly.push([w.x, w.y]); this.renderLive();
     } else if (a.type === 'transform') this.moveTransform(this.toWorld(e));
+    else if (a.type === 'shapedraw' || a.type === 'maskdraw') { a.end = this.toWorld(e); this.renderLive(); }
+    else if (a.type === 'masktap') { const w = this.toWorld(e); if (Math.hypot(w.x - a.start.x, w.y - a.start.y) > 8) a.moved = true; }
   }
 
   onUp(e, cancelled = false) {
     const pt = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
+    if (e.pointerType === 'pen') { this.penDown = false; this.lastPenUp = performance.now(); }
     const a = this.action;
     if (!a) return;
     if (a.type === 'gesture') return this.endGesture(pt, cancelled);
@@ -443,6 +480,9 @@ export class Editor {
     else if (a.type === 'lasso') this.endLasso(a);
     else if (a.type === 'transform') this.endTransform(a);
     else if (a.type === 'texttap') return this.textTap(a.w);
+    else if (a.type === 'masktap') { if (!a.moved) this.toggleMask(a.m); }
+    else if (a.type === 'shapedraw') this.endShape(a);
+    else if (a.type === 'maskdraw') this.endMask(a);
     this.renderLive();
   }
 
@@ -462,7 +502,7 @@ export class Editor {
     let p = ev.pointerType === 'pen' ? ev.pressure : 0.5;
     if (ev.pointerType === 'pen') p = p > 0 ? Math.min(1, 0.12 + p * 0.95) : 0.5;
     const pts = a.stroke.pts;
-    if (a.shaped) return; // şekle dönüştü; kalem kalkana kadar değişmez
+    if (a.shaped || a.circleSel) return; // şekle dönüştü / seçim yapıldı; kalem kalkana kadar değişmez
     if (a.straight) { // düz çizgi modunda yalnızca uç nokta güncellenir
       a.end = w; a.stroke.pts = lineTo(a.start, w, 0.5); return;
     }
@@ -477,7 +517,11 @@ export class Editor {
     if (!this.settings.holdLine) return;
     this.holdTimer = setTimeout(() => {
       const a = this.action;
-      if (a?.type === 'draw' && !a.straight && !a.shaped && a.len > 40) {
+      if (a?.type === 'draw' && !a.straight && !a.shaped && !a.circleSel && a.len > 40) {
+        if (this.settings.circleLasso && a.stroke.t !== 'hl') {
+          const sel = this.circleSelect(a.stroke.pts);
+          if (sel) { a.circleSel = sel; this.sel = sel; this.renderLive(); toast('Seçildi'); return; }
+        }
         const r = recognize(a.stroke.pts);
         if (!r) return;
         if (r.kind === 'line') { a.straight = true; a.stroke.pts = lineTo(a.start, a.lastPos, 0.5); }
@@ -489,6 +533,7 @@ export class Editor {
   endDraw(a) {
     clearTimeout(this.holdTimer);
     const st = a.stroke;
+    if (a.circleSel) { this.sel = a.circleSel; this.renderLive(); return; }
     if (st.pts.length < 3) return;
     // Parmakla kısa dokunuş: ajanda bağlantısı ya da öğe seçimi (çizgi bırakma)
     if (st.sim && a.len < 8 && performance.now() - a.t0 < 300 && a.pointerType === 'touch') {
@@ -547,13 +592,16 @@ export class Editor {
     else pts.push(w);
     a.last = w;
     const strokes = this.page.strokes; let changed = false;
+    const tg = this.settings.eraserTarget;
+    const can = (s) => tg === 'all' || (tg === 'hl') === (s.t === 'hl');
     if (this.settings.eraserMode === 'stroke') {
-      const keep = strokes.filter((s) => !pts.some((p) => strokeHit(s, p.x, p.y, r)));
+      const keep = strokes.filter((s) => !can(s) || !pts.some((p) => strokeHit(s, p.x, p.y, r)));
       if (keep.length !== strokes.length) { this.page.strokes = keep; changed = true; }
     } else {
       const out = [];
       for (const s of strokes) {
         const b = strokeBBox(s);
+        if (!can(s)) { out.push(s); continue; }
         if (!pts.some((p) => p.x > b.x1 - r && p.x < b.x2 + r && p.y > b.y1 - r && p.y < b.y2 + r)) { out.push(s); continue; }
         const parts = []; let cur = []; let removed = false;
         for (let i = 0; i < s.pts.length; i += 3) {
@@ -576,11 +624,17 @@ export class Editor {
     const box = el(`<div class="pen-ed"><div class="seg">
       <button data-m="stroke" class="${s.eraserMode === 'stroke' ? 'on' : ''}">Bütün çizgiyi sil</button>
       <button data-m="precise" class="${s.eraserMode === 'precise' ? 'on' : ''}">Kısmi sil</button></div>
+      <div class="seg">
+        <button data-tg="all" class="${s.eraserTarget === 'all' ? 'on' : ''}">Hepsi</button>
+        <button data-tg="ink" class="${s.eraserTarget === 'ink' ? 'on' : ''}">Yalnız kalem</button>
+        <button data-tg="hl" class="${s.eraserTarget === 'hl' ? 'on' : ''}">Yalnız fosforlu</button></div>
       <label class="row">Boyut <input type="range" min="6" max="70" value="${s.eraserSize}"></label>
       <button class="btn danger wide" data-clear>Bu sayfadaki tüm yazıları sil</button></div>`);
     box.addEventListener('click', (e) => {
       const m = e.target.closest('[data-m]');
       if (m) { s.eraserMode = m.dataset.m; box.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b === m)); LS.set('settings', s); }
+      const tg = e.target.closest('[data-tg]');
+      if (tg) { s.eraserTarget = tg.dataset.tg; box.querySelectorAll('[data-tg]').forEach((b) => b.classList.toggle('on', b === tg)); LS.set('settings', s); }
       if (e.target.closest('[data-clear]')) { this.pushHistory(); this.page.strokes = []; this.renderInk(); this.markDirty(); closePopover(); toast('Sayfadaki yazılar silindi (geri alabilirsin)'); }
     });
     box.querySelector('input').addEventListener('input', (e) => { s.eraserSize = +e.target.value; LS.set('settings', s); });
@@ -602,7 +656,7 @@ export class Editor {
       for (let i = 0; i < s.pts.length; i += 6) { tot++; if (pointInPoly(s.pts[i], s.pts[i + 1], poly)) inside++; }
       if (tot && inside / tot >= 0.5) strokes.add(s);
     }
-    const items = new Set(this.page.items.filter((it) => pointInPoly(it.x + it.w / 2, it.y + it.h / 2, poly)));
+    const items = new Set(this.page.items.filter((it) => !it.locked && pointInPoly(it.x + it.w / 2, it.y + it.h / 2, poly)));
     this.sel = strokes.size || items.size ? this.makeSel(strokes, items) : null;
   }
   makeSel(strokes, items) { const s = { strokes, items }; s.box = this.selBox(s); return s; }
@@ -624,6 +678,7 @@ export class Editor {
     ctx.beginPath(); ctx.arc(cx, ry, hr, 0, Math.PI * 2); ctx.fillStyle = '#7b61ff'; ctx.fill();
   }
   hitSelection(w) {
+    if (this.sel.locked) return null;
     const b = this.sel.box, r = 22 / this.cam.s;
     const corners = { nw: [b.x1, b.y1], ne: [b.x2, b.y1], sw: [b.x1, b.y2], se: [b.x2, b.y2] };
     for (const [k, [x, y]] of Object.entries(corners)) if (Math.hypot(w.x - x, w.y - y) < r) return k;
@@ -631,9 +686,11 @@ export class Editor {
     if (w.x > b.x1 && w.x < b.x2 && w.y > b.y1 && w.y < b.y2) return 'move';
     return null;
   }
-  hitItem(w) {
-    for (let i = this.page.items.length - 1; i >= 0; i--) {
-      const it = this.page.items[i];
+  hitItem(w, wantLocked = false) {
+    const list = [...this.page.items.filter((x) => x.type !== 'mask'), ...this.page.items.filter((x) => x.type === 'mask')];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      if (!!it.locked !== wantLocked) continue;
       const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = (-(it.rot || 0) * Math.PI) / 180;
       const dx = w.x - cx, dy = w.y - cy;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -643,6 +700,7 @@ export class Editor {
   }
   startTransform(mode, w, e) {
     const s = this.sel;
+    if (s.locked) return;
     this.action = {
       type: 'transform', mode, pointerId: e.pointerId, start: w, snap: this.snapshot(), moved: false,
       box: { ...s.box },
@@ -696,11 +754,14 @@ export class Editor {
     const textItem = [...this.sel.items].find((it) => itemTextStyle(it));
     const plainText = [...this.sel.items].some((it) => it.type === 'text');
     const bgItem = [...this.sel.items].some((it) => ['sticky', 'label', 'tape'].includes(it.type));
-    const key = (hasStrokes ? 's' : '') + (this.sel.items.size ? 'i' : '') + (textItem ? 't' : '') + (plainText ? 'p' : '') + (bgItem ? 'b' : '');
+    const fillable = [...this.sel.strokes].some((st) => CLOSED_SHAPES.has(st.shape));
+    const key = (this.sel.locked ? 'L' : '') + (hasStrokes ? 's' : '') + (this.sel.items.size ? 'i' : '') + (textItem ? 't' : '') + (plainText ? 'p' : '') + (bgItem ? 'b' : '') + (fillable ? 'f' : '');
     if (m.dataset.key !== key) {
       m.dataset.key = key;
-      m.innerHTML = [
+      m.innerHTML = this.sel.locked ? `<button data-s="unlock">${icon('unlock', 18)}<span>Kilidi aç</span></button>` : [
         `<button data-s="del">${icon('trash', 18)}<span>Sil</span></button>`,
+        fillable ? `<button data-s="fill">${icon('fill', 18)}<span>Doldur</span></button>` : '',
+        this.sel.items.size && !hasStrokes ? `<button data-s="lock">${icon('lock', 18)}<span>Kilitle</span></button>` : '',
         `<button data-s="dup">${icon('copy', 18)}<span>Çoğalt</span></button>`,
         `<button data-s="copy">${icon('paste', 18)}<span>Kopyala</span></button>`,
         hasStrokes ? `<button data-s="color">${icon('palette', 18)}<span>Renk</span></button>` : '',
@@ -731,6 +792,16 @@ export class Editor {
   selAction(k, btn) {
     const s = this.sel; if (!s) return;
     if (k === 'del') return this.deleteSelection();
+    if (k === 'lock' || k === 'unlock') {
+      this.pushHistory(); s.items.forEach((it) => { it.locked = k === 'lock'; });
+      this.sel = null; this.renderItems(); this.renderLive(); this.markDirty();
+      return toast(k === 'lock' ? 'Kilitlendi: artık yanlışlıkla kaymaz. Açmak için El aracıyla dokun.' : 'Kilit açıldı');
+    }
+    if (k === 'fill') {
+      this.pushHistory(); const any = [...s.strokes].some((st) => st.fill);
+      s.strokes.forEach((st) => { if (CLOSED_SHAPES.has(st.shape)) st.fill = any ? undefined : st.c; });
+      this.renderInk(); this.markDirty(); return;
+    }
     if (k === 'copy') { this.clipboard = JSON.stringify({ s: [...s.strokes], i: [...s.items] }); return toast('Kopyalandı. Başka sayfada ⋯ menüsünden yapıştır.'); }
     if (k === 'dup') return this.pasteData(JSON.stringify({ s: [...s.strokes], i: [...s.items] }), 30);
     if (k === 'color') {
@@ -822,6 +893,7 @@ export class Editor {
     this.action = null;
     if (cancelled) return;
     const dt = performance.now() - g.t0;
+    if (performance.now() - (this.lastPenUp || 0) < 900) return; // avuç içi: kalemden hemen sonra dokunuş sayılmaz
     if (g.moved < 12 && dt < 350) {
       if (g.maxCount === 2) return this.undo();
       if (g.maxCount === 3) return this.redo();
@@ -836,6 +908,8 @@ export class Editor {
   }
   onTap(pt) {
     const w = this.toWorld({ clientX: pt.x, clientY: pt.y });
+    const mk = this.tool !== 'select' && this.hitMask(w);
+    if (mk) return this.toggleMask(mk);
     // Ajanda bağlantısı
     const link = plannerLinks(this.page, this.nb).find((l) => w.x >= l.x && w.x <= l.x + l.w && w.y >= l.y && w.y <= l.y + l.h);
     if (link) return this.navigateTarget(link.target);
@@ -974,6 +1048,7 @@ export class Editor {
       <label class="set chk"><input type="checkbox" data-c="scribble" ${s.scribble ? 'checked' : ''}> Karalayarak silme</label>
       <label class="set chk"><input type="checkbox" data-c="holdLine" ${s.holdLine ? 'checked' : ''}> Basılı tut → düz çizgi ve şekil</label>
       <label class="set chk"><input type="checkbox" data-c="snapLines" ${s.snapLines ? 'checked' : ''}> Güzelleştirince çizgiye oturt</label>
+      <label class="set chk"><input type="checkbox" data-c="circleLasso" ${s.circleLasso ? 'checked' : ''}> Yazının etrafına daire çizip bekle → seç</label>
       <button data-m="help">❓ İpuçları</button></div>`);
     box.addEventListener('click', async (e) => {
       const f = e.target.closest('[data-f]');
@@ -1025,6 +1100,76 @@ export class Editor {
   }
 
   // ---------- Öğe ekleme ----------
+  hitMask(w) {
+    for (let i = this.page.items.length - 1; i >= 0; i--) {
+      const it = this.page.items[i];
+      if (it.type === 'mask' && w.x >= it.x && w.x <= it.x + it.w && w.y >= it.y && w.y <= it.y + it.h) return it;
+    }
+    return null;
+  }
+  toggleMask(m) { m.covered = m.covered === false; this.renderItems(); this.markDirty(); }
+  setAllMasks(covered) { this.page.items.forEach((it) => { if (it.type === 'mask') it.covered = covered; }); this.renderItems(); this.markDirty(); }
+  circleSelect(flat) {
+    const poly = []; for (let i = 0; i < flat.length; i += 3) poly.push([flat[i], flat[i + 1]]);
+    if (poly.length < 10) return null;
+    const a = poly[0], z = poly[poly.length - 1];
+    let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
+    for (const [x, y] of poly) { x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); }
+    if (Math.hypot(a[0] - z[0], a[1] - z[1]) > Math.max(x2 - x1, y2 - y1) * 0.35) return null;
+    const strokes = new Set();
+    for (const st of this.page.strokes) {
+      let inside = 0, tot = 0;
+      for (let i = 0; i < st.pts.length; i += 6) { tot++; if (pointInPoly(st.pts[i], st.pts[i + 1], poly)) inside++; }
+      if (tot && inside / tot >= 0.6) strokes.add(st);
+    }
+    const items = new Set(this.page.items.filter((it) => !it.locked && pointInPoly(it.x + it.w / 2, it.y + it.h / 2, poly)));
+    return strokes.size || items.size ? this.makeSel(strokes, items) : null;
+  }
+  shapeStroke(a) {
+    const pr = this.presets[this.presetIdx];
+    const kind = this.settings.shapeKind;
+    const st = { t: pr.t === 'hl' ? 'hl' : 'pen', c: pr.c, w: Math.max(2, pr.w), pts: shapePoints(kind, a.start.x, a.start.y, a.end.x, a.end.y), sim: true, shape: kind };
+    if (this.settings.shapeFill && CLOSED_SHAPES.has(kind)) st.fill = pr.c;
+    return st;
+  }
+  endShape(a) {
+    if (Math.hypot(a.end.x - a.start.x, a.end.y - a.start.y) < 8) return;
+    const st = this.shapeStroke(a);
+    this.pushHistory(); this.page.strokes.push(st); this.renderInk(); this.markDirty();
+  }
+  endMask(a) {
+    if (Math.hypot(a.end.x - a.start.x, a.end.y - a.start.y) < 10) return;
+    const r = maskRect(a);
+    this.pushHistory();
+    this.page.items.push({ id: uid(), type: 'mask', color: this.settings.maskColor, covered: true, rot: 0, ...r });
+    this.renderItems(); this.markDirty();
+  }
+  openShapeMenu(anchor) {
+    const s = this.settings;
+    const box = el(`<div class="pen-ed"><div class="shape-grid">${SHAPE_KINDS.map(([k, n]) => `<button data-k="${k}" class="${k === s.shapeKind ? 'on' : ''}"><canvas width="60" height="44"></canvas><span>${n}</span></button>`).join('')}</div>
+      <label class="chk"><input type="checkbox" ${s.shapeFill ? 'checked' : ''}> İçini renkle doldur</label>
+      <small class="muted">Renk ve kalınlık seçili kalemden gelir. Sayfada sürükleyerek çiz.</small></div>`);
+    box.querySelectorAll('canvas').forEach((c) => {
+      const k = c.parentElement.dataset.k, ctx = c.getContext('2d');
+      drawStroke(ctx, { t: 'pen', c: '#5b4bd6', w: 2.5, pts: shapePoints(k, 8, 6, 52, 38), sim: true, shape: k });
+    });
+    box.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { s.shapeKind = b.dataset.k; LS.set('settings', s); box.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); } };
+    box.querySelector('input').onchange = (e) => { s.shapeFill = e.target.checked; LS.set('settings', s); };
+    popover(anchor, box);
+  }
+  openMaskMenu(anchor) {
+    const s = this.settings;
+    const cols = ['#f7a8c4', '#b9a7f5', '#9fd8c8', '#ffd28a', '#a9cdf5', '#3b3550'];
+    const box = el(`<div class="pen-ed"><div class="swatches">${cols.map((c) => `<button class="sw ${c === s.maskColor ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+      <div class="seg"><button data-all="1">Bu sayfada hepsini kapat</button><button data-all="0">Hepsini aç</button></div>
+      <small class="muted">Yazının üstüne sürükle: bant yazıyı kapatır. Banda dokununca açılır, tekrar dokununca kapanır. Silmek için El aracıyla seç.</small></div>`);
+    box.onclick = (e) => {
+      const c = e.target.closest('[data-c]'); const all = e.target.closest('[data-all]');
+      if (c) { s.maskColor = c.dataset.c; LS.set('settings', s); box.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === c)); }
+      if (all) this.setAllMasks(all.dataset.all === '1');
+    };
+    popover(anchor, box);
+  }
   textTap(w) {
     const hit = this.hitItem(w);
     if (hit && itemTextStyle(hit)) { this.sel = this.makeSel(new Set(), new Set([hit])); this.renderLive(); return this.editText(hit); }
@@ -1139,7 +1284,7 @@ export class Editor {
     const grow = () => { if (!plain) return; ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight + 4, ts.size * 1.6 * this.cam.s) + 'px'; };
     ta.addEventListener('input', grow);
     ta.addEventListener('pointerdown', (e) => e.stopPropagation());
-    const el0 = this.itemsInner.children[this.page.items.indexOf(it)];
+    const el0 = this.itemsInner.children[this.page.items.filter((x) => x.type !== 'mask').indexOf(it)];
     if (el0) el0.style.visibility = 'hidden';
     this.vp.appendChild(ta); ta.focus(); grow();
     const before = this.snapshot();
@@ -1228,6 +1373,12 @@ function drawTemplateThumbs(root, nb) {
     if (i < cs.length) requestAnimationFrame(step);
   };
   step();
+}
+function maskRect(a) {
+  const x = Math.min(a.start.x, a.end.x), w = Math.abs(a.end.x - a.start.x);
+  let y = Math.min(a.start.y, a.end.y), h = Math.abs(a.end.y - a.start.y);
+  if (h < 36) { y = (a.start.y + a.end.y) / 2 - 18; h = 36; }
+  return { x, y, w: Math.max(w, 30), h };
 }
 function wrapCount(ctx, text, maxW) {
   let n = 0;

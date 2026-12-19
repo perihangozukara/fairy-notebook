@@ -2,7 +2,7 @@
 import {
   PDFDocument, rgb, PDFName, PDFDict, PDFArray, PDFStream, decodePDFRawStream, BlendMode,
 } from '../vendor/pdf-lib.esm.min.js';
-import { renderPageCanvas, strokeOutline, outlineToSvgPath, TOOLS } from './render.js';
+import { renderPageCanvas, strokeOutline, outlineToSvgPath, TOOLS, fillSvgPath, FILL_ALPHA } from './render.js';
 import { plannerLinks } from './templates.js';
 import { FORMAT, FORMAT_VERSION, PAGE_W, uid, parseIso, weekStartOf, iso } from './model.js';
 
@@ -83,6 +83,7 @@ export async function exportPdf(nb, pages, onProgress = () => {}) {
     // 2) Mürekkep vektör olarak (her zoomda net)
     const order = [...page.strokes.filter((s) => s.t === 'hl'), ...page.strokes.filter((s) => s.t !== 'hl')];
     for (const st of order) {
+      if (st.fill) pp.drawSvgPath(fillSvgPath(st), { x: 0, y: ph, scale: k, color: hexToRgb(st.fill), opacity: FILL_ALPHA, borderWidth: 0 });
       const path = outlineToSvgPath(strokeOutline(st));
       if (!path) continue;
       const cfg = TOOLS[st.t] || TOOLS.pen;
@@ -90,6 +91,11 @@ export async function exportPdf(nb, pages, onProgress = () => {}) {
         x: 0, y: ph, scale: k, color: hexToRgb(st.c), opacity: st.o ?? cfg.opacity, borderWidth: 0,
         blendMode: st.t === 'hl' ? BlendMode.Multiply : undefined,
       });
+    }
+    // Ezber bantları (kapalı olanlar) yazının üstüne
+    for (const it of page.items || []) {
+      if (it.type !== 'mask' || it.covered === false) continue;
+      pp.drawRectangle({ x: it.x * k, y: ph - (it.y + it.h) * k, width: it.w * k, height: it.h * k, color: hexToRgb(it.color || '#f7a8c4') });
     }
     if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0)); // arayüz donmasın
   }

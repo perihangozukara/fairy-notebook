@@ -60,8 +60,23 @@ export function outlineToSvgPath(points) {
   return d + 'Z';
 }
 
+// Şekil içi dolgu (yarı saydam)
+let fillCache = new WeakMap();
+export function fillPath(st) {
+  let p = fillCache.get(st);
+  if (p && p._len === st.pts.length && p._x === st.pts[0]) return p;
+  p = new Path2D(fillSvgPath(st)); p._len = st.pts.length; p._x = st.pts[0];
+  fillCache.set(st, p); return p;
+}
+export function fillSvgPath(st) {
+  let d = '';
+  for (let i = 0; i < st.pts.length; i += 3) d += (i ? 'L' : 'M') + st.pts[i].toFixed(1) + ' ' + st.pts[i + 1].toFixed(1) + ' ';
+  return d + 'Z';
+}
+export const FILL_ALPHA = 0.3;
 export function drawStroke(ctx, st) {
   const cfg = TOOLS[st.t] || TOOLS.pen;
+  if (st.fill) { ctx.globalAlpha = FILL_ALPHA; ctx.fillStyle = st.fill; ctx.fill(fillPath(st)); }
   ctx.globalAlpha = st.o ?? cfg.opacity;
   ctx.fillStyle = st.c;
   ctx.fill(strokePath(st));
@@ -113,8 +128,16 @@ export function wrapLines(ctx, text, maxW) {
 }
 
 // Öğeleri (sticker, not, bant...) tuvale çizer — PDF ve küçük resimler için
+export function drawMasks(ctx, items) {
+  for (const it of items) {
+    if (it.type !== 'mask' || it.covered === false) continue;
+    ctx.fillStyle = it.color || '#f7a8c4'; ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(it.x, it.y, it.w, it.h, 6) : ctx.rect(it.x, it.y, it.w, it.h); ctx.fill();
+  }
+}
 export async function drawItems(ctx, items) {
   for (const it of items) {
+    if (it.type === 'mask') continue;
     ctx.save();
     ctx.translate(it.x + it.w / 2, it.y + it.h / 2);
     ctx.rotate(((it.rot || 0) * Math.PI) / 180);
@@ -154,7 +177,7 @@ export async function renderPageCanvas(page, nb, scale, { ink = true, items = tr
   if (page.template === 'pdf' && page.bg) images.set(page.bg, await loadImage(page.bg));
   if (background) drawPageBackground(ctx, page, nb, images);
   if (items) await drawItems(ctx, page.items || []);
-  if (ink) { drawStrokes(ctx, page.strokes, 'hl'); drawStrokes(ctx, page.strokes, 'ink'); }
+  if (ink) { drawStrokes(ctx, page.strokes, 'hl'); drawStrokes(ctx, page.strokes, 'ink'); drawMasks(ctx, page.items || []); }
   return c;
 }
 

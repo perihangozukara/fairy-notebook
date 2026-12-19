@@ -32,6 +32,12 @@ export const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   paste: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/>',
+  mask: '<rect x="3" y="8" width="18" height="8" rx="2" fill="currentColor" fill-opacity=".35"/><path d="M6 12h3M11 12h7"/>',
+  shape: '<rect x="3" y="11" width="9" height="9" rx="1.5"/><circle cx="16.5" cy="7.5" r="4.5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 017.5-2"/>',
+  fill: '<path d="M5 12l7-7 7 7-7 7z" fill="currentColor" fill-opacity=".3"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
   wand: '<path d="M5 19L17 7"/><path d="M15 5l4 4"/><path d="M10 3l.8 1.7L12.5 5l-1.7.8L10 7.5l-.8-1.7L7.5 5l1.7-.3z" fill="currentColor"/><path d="M19 13l.6 1.2 1.4.3-1.4.5-.6 1.2-.5-1.2-1.4-.5 1.4-.3z" fill="currentColor"/>',
 };
 export const icon = (name, size = 22) =>
