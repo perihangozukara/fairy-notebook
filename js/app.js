@@ -4,10 +4,11 @@ import { newNotebook, newPlanner, COVER_COLORS, PAGE_TEMPLATES, PAPER_COLORS, ui
 import { drawPageBackground } from './templates.js';
 import { NOTEBOOK_TYPES, COVER_DESIGNS, drawCoverArt, drawCoverLabel } from './journal-templates.js';
 import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } from './pdfio.js';
+import { makeZip, readZip } from './zip.js';
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.0';
 
 class App {
   constructor() {
@@ -35,20 +36,23 @@ class App {
         <div class="lib-actions">
           <button class="btn primary" data-a="newnb">${icon('book', 18)} Yeni defter</button>
           <button class="btn primary alt" data-a="newpl">${icon('calendar', 18)} Yeni ajanda</button>
-          <button class="btn" data-a="import">${icon('upload', 18)} PDF yükle</button>
+          <button class="btn" data-a="import" title="Bir ya da birden fazla PDF veya ZIP yükle">${icon('upload', 18)} Yükle</button>
           <button class="ib" data-a="look" title="Görünüm">${icon('palette', 20)}</button>
           <button class="ib" data-a="help" title="Yardım">?</button>
         </div>
       </header>
       <div class="lib-tools">
         <div class="search">${icon('search', 18)}<input type="search" class="q" placeholder="Defterlerde ara…"></div>
+        <button class="btn" data-a="libselect">Seç</button>
         <select class="sort"><option value="updated">Son değişen</option><option value="created">Yeni oluşturulan</option><option value="title">Ada göre (A–Z)</option></select>
       </div>
       <div class="folders"></div>
       ${standalone ? '' : `<div class="tip">${icon('wand', 18)}<div><b>İpucu:</b> iPad'de Safari'de <b>Paylaş → Ana Ekrana Ekle</b> de. Uygulama tam ekran açılır ve notların daha güvenli saklanır. Yedek için defteri <b>PDF olarak indir</b>; PDF'i sonra buraya yükleyince yazmaya devam edersin.</div></div>`}
       <section class="shelf"></section>
       <footer class="lib-foot">Fairy Notebook ${APP_VERSION} · Notların yalnızca bu cihazda saklanır.</footer>
-      <input type="file" class="pdf-input" accept="application/pdf,.pdf" hidden>`;
+      <div class="lib-bar"><button class="btn small" data-a="liball">Tümünü seç</button><span class="lib-count">0 defter seçili</span>
+        <button class="btn small primary" data-a="libdl">${icon('pdf', 16)} İndir</button><button class="btn small danger" data-a="libdel">${icon('trash', 16)} Sil</button></div>
+      <input type="file" class="pdf-input" accept="application/pdf,.pdf,application/zip,.zip" multiple hidden>`;
     this.lib.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'newnb') this.newNotebookDialog();
@@ -56,6 +60,10 @@ class App {
       if (a === 'import') this.lib.querySelector('.pdf-input').click();
       if (a === 'help') this.showHelp();
       if (a === 'look') this.lookMenu(e.target.closest('[data-a]'));
+      if (a === 'libselect') return this.setLibSelect(!this.libSelecting);
+      if (a === 'liball') return this.libSelectAll();
+      if (a === 'libdl') return this.exportSelected();
+      if (a === 'libdel') return this.deleteSelected();
       const f = e.target.closest('[data-folder]');
       if (f) {
         const id = f.dataset.folder;
@@ -64,13 +72,17 @@ class App {
         this.folder = id; localStorage.setItem('fn.folder', id); return this.refresh();
       }
       const card = e.target.closest('[data-nb]');
+      if (card && this.libSelecting) {
+        const id = card.dataset.nb; this.libSel.has(id) ? this.libSel.delete(id) : this.libSel.add(id);
+        return this.updateLibSelection();
+      }
       if (card && e.target.closest('.card-more')) return this.cardMenu(e.target.closest('.card-more'), card.dataset.nb);
       if (card) this.openNotebook(card.dataset.nb);
     });
     this.lib.querySelector('.q').addEventListener('input', () => this.refresh());
     const sortEl = this.lib.querySelector('.sort'); sortEl.value = localStorage.getItem('fn.sort') || 'updated';
     sortEl.addEventListener('change', () => { localStorage.setItem('fn.sort', sortEl.value); this.refresh(); });
-    this.lib.querySelector('.pdf-input').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) this.importPdf(f); });
+    this.lib.querySelector('.pdf-input').addEventListener('change', (e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) this.importFiles(fs); });
   }
 
   // ---- Klasörler ----
@@ -190,6 +202,7 @@ class App {
       drawCoverArt(ctx, 1000, 1414, nb.coverDesign, nb.cover);
       cv.prepend(c);
     });
+    if (this.libSelecting) this.updateLibSelection();
   }
 
   async loadPages(nb) {
@@ -389,6 +402,127 @@ class App {
     popover(anchor, box);
   }
 
+  // ---- Toplu seçim (kitaplık) ----
+  setLibSelect(on) {
+    this.libSelecting = on; this.libSel = new Set();
+    this.lib.classList.toggle('selecting', on);
+    this.lib.querySelector('[data-a=libselect]').textContent = on ? 'Bitti' : 'Seç';
+    this.updateLibSelection();
+  }
+  visibleCardIds() { return [...this.lib.querySelectorAll('.card')].map((c) => c.dataset.nb); }
+  libSelectAll() {
+    const ids = this.visibleCardIds(); const all = ids.length && ids.every((id) => this.libSel.has(id));
+    this.libSel = new Set(all ? [] : ids); this.updateLibSelection();
+  }
+  updateLibSelection() {
+    const sel = this.libSel || new Set();
+    this.lib.querySelectorAll('.card').forEach((c) => c.classList.toggle('picked', sel.has(c.dataset.nb)));
+    const n = sel.size;
+    this.lib.querySelector('.lib-count').textContent = `${n} defter seçili`;
+    const ids = this.visibleCardIds();
+    this.lib.querySelector('[data-a=liball]').textContent = ids.length && ids.every((id) => sel.has(id)) ? 'Seçimi kaldır' : 'Tümünü seç';
+    this.lib.querySelector('[data-a=libdl]').disabled = !n; this.lib.querySelector('[data-a=libdel]').disabled = !n;
+  }
+  // iPad'de paylaşım menüsü ("Dosyalar'a kaydet"), değilse indirme
+  async saveFile(bytes, name, mime, title) {
+    const file = new File([bytes], name, { type: mime });
+    if (navigator.canShare?.({ files: [file] }) && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
+      const choice = await dialog({ title: title || 'Dosya hazır', body: `<p><b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)</p><p class="muted">Bu dosyayı sonra <b>Yükle</b> ile geri yüklersen bütün yazıların düzenlenebilir hâlde gelir.</p>`,
+        buttons: [{ label: 'İndir', value: 'dl' }, { label: 'Paylaş / Dosyalar\'a kaydet', value: 'share', primary: true }] });
+      if (choice === 'share') { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') downloadBytes(bytes, name); } return; }
+      if (choice !== 'dl') return;
+    }
+    const blob = new Blob([bytes], { type: mime }); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('İndirildi');
+  }
+  async exportSelected() {
+    const ids = [...(this.libSel || [])]; if (!ids.length) return;
+    const nbs = this.notebooks.filter((n) => ids.includes(n.id));
+    const totalPages = nbs.reduce((s, n) => s + n.pageIds.length, 0);
+    const prog = progressDialog(`${nbs.length} defter hazırlanıyor`);
+    try {
+      const files = []; const used = new Set(); let done = 0;
+      for (const nb of nbs) {
+        const pages = await this.loadPages(nb);
+        const bytes = await exportPdf(nb, pages, (i) => prog.set(done + i, totalPages, `${nb.title}: ${i} / ${pages.length} sayfa`));
+        done += pages.length;
+        let base = safeFileName(nb.title), name = base + '.pdf', k = 2;
+        while (used.has(name)) name = `${base} (${k++}).pdf`;
+        used.add(name); files.push({ name, bytes });
+      }
+      prog.close();
+      const stamp = new Date().toISOString().slice(0, 10);
+      if (files.length === 1) await this.saveFile(files[0].bytes, files[0].name.replace('.pdf', ` ${stamp}.pdf`), 'application/pdf', 'PDF hazır');
+      else await this.saveFile(makeZip(files), `Fairy Notebook ${stamp} (${files.length} defter).zip`, 'application/zip', `${files.length} defter hazır`);
+      this.setLibSelect(false);
+    } catch (e) { prog.close(); console.error(e); dialog({ title: 'İndirilemedi', body: `<p>${esc(e.message)}</p>` }); }
+  }
+  async deleteSelected() {
+    const ids = [...(this.libSel || [])]; if (!ids.length) return;
+    const ok = await dialog({ title: `${ids.length} defter silinsin mi?`, body: '<p>Seçili defterler ve içindeki bütün sayfalar bu cihazdan silinecek. Önce <b>İndir</b> ile yedek almanı öneririm.</p>',
+      buttons: [{ label: 'Vazgeç', value: false }, { label: `${ids.length} defteri sil`, value: true, danger: true }] });
+    if (!ok) return;
+    for (const id of ids) await db.deleteNotebook(id);
+    this.setLibSelect(false); this.refresh(); toast(`${ids.length} defter silindi`);
+  }
+  // ---- Toplu yükleme: birden fazla PDF ve/veya ZIP ----
+  async importFiles(files) {
+    const prog = progressDialog('Dosyalar açılıyor');
+    try {
+      const pdfs = [];
+      for (const f of files) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+        if (isZip) for (const z of await readZip(bytes)) { if (/\.pdf$/i.test(z.name)) pdfs.push({ name: z.name.split('/').pop(), bytes: z.bytes }); }
+        else pdfs.push({ name: f.name, bytes });
+      }
+      if (!pdfs.length) { prog.close(); return dialog({ title: 'PDF bulunamadı', body: '<p>Seçilen dosyalarda PDF yok.</p>' }); }
+      const entries = [];
+      for (let i = 0; i < pdfs.length; i++) {
+        prog.set(i, pdfs.length, `İnceleniyor: ${pdfs[i].name}`);
+        let data = null; try { data = await findEmbeddedData(pdfs[i].bytes); } catch (e) { console.warn(e); }
+        entries.push({ ...pdfs[i], data });
+      }
+      const existing = new Set((await db.listNotebooks()).map((n) => n.id));
+      const dups = entries.filter((e) => e.data && existing.has(e.data.notebook.id));
+      let policy = 'copy';
+      if (dups.length) {
+        prog.close();
+        policy = await dialog({ title: `${dups.length} defter bu cihazda zaten var`, body: `<p>${dups.map((d) => esc(d.data.notebook.title)).join(', ')}</p><p class="muted">Ne yapayım?</p>`,
+          buttons: [{ label: 'Vazgeç', value: null }, { label: 'Atla', value: 'skip' }, { label: 'Kopya olarak ekle', value: 'copy' }, { label: 'Yüklenenle değiştir', value: 'replace', primary: true }] });
+        if (!policy) return;
+      }
+      const prog2 = dups.length ? progressDialog('Yükleniyor') : prog;
+      let added = 0, lastId = null;
+      for (let i = 0; i < entries.length; i++) {
+        const en = entries[i]; prog2.set(i, entries.length, `Yükleniyor: ${en.name}`);
+        if (en.data) {
+          const nb = en.data.notebook; const isDup = existing.has(nb.id);
+          if (isDup && policy === 'skip') continue;
+          if (isDup && policy === 'replace') await db.deleteNotebook(nb.id);
+          const saved = await this.saveImported(nb, en.data.pages, isDup && policy === 'copy');
+          lastId = saved.id; added++;
+        } else {
+          const pages = await pdfToPages(en.bytes, (k, n) => prog2.set(i + k / Math.max(1, n), entries.length, `Sayfalar hazırlanıyor: ${en.name}`));
+          const { nb } = newNotebook({ title: en.name.replace(/\.pdf$/i, ''), cover: COVER_COLORS[4], defaultTemplate: 'lined' });
+          nb.pageIds = pages.map((p) => p.id);
+          if (this.folder && this.folder !== 'all') nb.folderId = this.folder;
+          await db.saveAll(nb, pages); lastId = nb.id; added++;
+        }
+      }
+      prog2.close();
+      await this.refresh();
+      if (added === 1 && lastId) { toast('Defter yüklendi; yazmaya devam edebilirsin ✨'); return this.openNotebook(lastId); }
+      toast(`${added} defter yüklendi ✨`);
+    } catch (e) {
+      prog.close(); console.error(e);
+      dialog({ title: 'Yüklenemedi', body: `<p>${esc(e.message || String(e))}</p>` });
+    }
+  }
+  async importPdf(file) { return this.importFiles([file]); }
+
   async exportNotebook(nb, pages) {
     const prog = progressDialog('PDF hazırlanıyor');
     try {
@@ -398,7 +532,7 @@ class App {
       const file = new File([bytes], name, { type: 'application/pdf' });
       // iPad'de paylaşım menüsü "Dosyalar'a Kaydet" seçeneğini verir
       if (navigator.canShare?.({ files: [file] }) && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
-        const choice = await dialog({ title: 'PDF hazır', body: `<p><b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)</p><p class="muted">Bu PDF'i sonra <b>PDF yükle</b> ile geri yüklersen bütün yazıların düzenlenebilir hâlde gelir.</p>`,
+        const choice = await dialog({ title: 'PDF hazır', body: `<p><b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)</p><p class="muted">Bu PDF'i sonra <b>Yükle</b> ile geri yüklersen bütün yazıların düzenlenebilir hâlde gelir.</p>`,
           buttons: [{ label: 'İndir', value: 'dl' }, { label: 'Paylaş / Dosyalar\'a kaydet', value: 'share', primary: true }] });
         if (choice === 'share') { try { await navigator.share({ files: [file], title: nb.title }); } catch (e) { if (e.name !== 'AbortError') downloadBytes(bytes, name); } return; }
         if (choice !== 'dl') return;
@@ -407,41 +541,6 @@ class App {
       toast('PDF indirildi');
     } catch (e) {
       prog.close(); console.error(e); dialog({ title: 'PDF oluşturulamadı', body: `<p>${esc(e.message)}</p>` });
-    }
-  }
-
-  async importPdf(file) {
-    const prog = progressDialog('PDF açılıyor');
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const data = await findEmbeddedData(bytes);
-      if (data) {
-        prog.close();
-        if (data.version > FORMAT_VERSION) toast('Bu PDF daha yeni bir sürümle kaydedilmiş; yine de açıyorum.');
-        const nb = data.notebook; const pages = data.pages;
-        const existing = await db.getNotebook(nb.id);
-        let asCopy = false;
-        if (existing) {
-          const ch = await dialog({ title: 'Bu defter cihazda zaten var', body: `<p><b>${esc(existing.title)}</b> bu cihazda var (son değişiklik: ${new Date(existing.updatedAt).toLocaleString('tr-TR')}).</p><p>PDF'teki hâli: ${new Date(data.exportedAt).toLocaleString('tr-TR')}.</p>`,
-            buttons: [{ label: 'Vazgeç', value: null }, { label: 'Kopya olarak ekle', value: 'copy' }, { label: 'PDF\'teki hâliyle değiştir', value: 'replace', primary: true }] });
-          if (!ch) return;
-          if (ch === 'replace') await db.deleteNotebook(nb.id); else asCopy = true;
-        }
-        const saved = await this.saveImported(nb, pages, asCopy);
-        toast('Defter geri yüklendi; yazmaya devam edebilirsin ✨');
-        return this.openNotebook(saved.id);
-      }
-      prog.set(0, 1, 'Sayfalar resme çevriliyor…');
-      const pages = await pdfToPages(bytes, (i, n) => prog.set(i, n));
-      prog.close();
-      const { nb } = newNotebook({ title: file.name.replace(/\.pdf$/i, ''), cover: COVER_COLORS[4], defaultTemplate: 'lined' });
-      nb.pageIds = pages.map((p) => p.id);
-      await db.saveAll(nb, pages);
-      toast('PDF açıldı. Üzerine yazabilirsin.');
-      this.openNotebook(nb.id);
-    } catch (e) {
-      prog.close(); console.error(e);
-      dialog({ title: 'PDF açılamadı', body: `<p>${esc(e.message || String(e))}</p>` });
     }
   }
 
@@ -478,7 +577,7 @@ class App {
       <li><b>Ajanda:</b> sağdaki ay sekmelerine, takvimdeki günlere ve hafta numaralarına parmakla dokun; ilgili sayfaya gider. Olmayan günlük sayfa o an oluşur. Alttaki takvim düğmesi bugüne gider.</li>
       <li><b>Sticker, yapışkan not, bant, etiket:</b> ekledikten sonra El aracıyla taşı, köşeden büyüt, üstteki mor noktadan döndür. Seçili bir yazılı nota tekrar dokununca klavye açılır; istersen üstüne kalemle de yaz.</li>
       <li><b>Yedek ve taşıma:</b> ⋯ menüsü → PDF olarak indir. Bu PDF her yerde açılır; Fairy Notebook'a geri yüklenince yazıların düzenlenebilir gelir.</li>
-      <li><b>Herhangi bir PDF:</b> PDF yükle ile açıp üzerine not alabilirsin.</li></ul>` });
+      <li><b>Herhangi bir PDF:</b> <b>Yükle</b> ile açıp üzerine not alabilirsin.</li></ul>` });
   }
 }
 

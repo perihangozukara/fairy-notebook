@@ -5,6 +5,11 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.6.0'da yeni
+- **Toplu indirme:** Kitaplıkta **Seç** → defterleri işaretle → **İndir**. Birden fazla defter tek ZIP dosyasında iner (içinde her defter düzenlenebilir PDF).
+- **Toplu silme:** Aynı seçimle **Sil**.
+- **Toplu yükleme:** **Yükle** ile birden fazla PDF ya da bu ZIP dosyası tek seferde yüklenir. Cihazda zaten olan defterler için: Atla / Kopya olarak ekle / Yüklenenle değiştir.
+
 ## 1.5.1'de yeni
 - **Toplu sayfa silme:** Sayfalar panelinde **Seç** → sayfalara dokunarak işaretle (ya da **Tümünü seç**) → **Sil**
 

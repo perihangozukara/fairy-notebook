@@ -1,9 +1,9 @@
 // Çevrimdışı çalışma: önce internetten en yeni sürümü dener, yoksa kayıtlı kopyayı kullanır.
-const CACHE = 'fairy-notebook-v7';
+const CACHE = 'fairy-notebook-v8';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-512.png',
   'js/app.js', 'js/editor.js', 'js/model.js', 'js/templates.js', 'js/render.js', 'js/stickers.js', 'js/db.js',
-  'js/beautify.js', 'js/shapes.js', 'js/journal-templates.js', 'js/pdfio.js', 'js/ui.js', 'vendor/pdf-lib.esm.min.js', 'vendor/perfect-freehand.mjs',
+  'js/beautify.js', 'js/shapes.js', 'js/journal-templates.js', 'js/pdfio.js', 'js/zip.js', 'js/ui.js', 'vendor/pdf-lib.esm.min.js', 'vendor/perfect-freehand.mjs',
 ];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
