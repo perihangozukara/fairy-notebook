@@ -5,6 +5,13 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.5.0'da yeni
+- **Sayfalar alt alta akar:** parmakla kaydır, hızlı kaydırınca ataletle devam eder; dokunduğun sayfaya yazarsın. Eski tek sayfa görünümü ⋯ menüsünde
+- **Sade araç çubuğu:** yazma araçları üstte; sticker, not, etiket, süs bandı, yazı kutusu ve resim tek **+ Ekle** menüsünde. Dikey iPad'e sığar
+- **Ayarlar görünür:** silgi, şekil ve ezber bandının köşesinde küçük ok (▾); seçili kalemin altında ⋯
+- **İlk kullanım turu** ve her araç ilk seçildiğinde bir kez çıkan kısa ipuçları (⋯ menüsünden yeniden gösterilebilir)
+- **Büyük tutamaklar:** döndürme ve büyütme parmakla rahat tutulur
+
 ## 1.4.0'da yeni
 - **Ezber bandı:** yazının üstüne sürükle, bant yazıyı kapatır; banda dokununca açılır / kapanır (kelime ezberi için)
 - **Daire çizerek seçme:** yazının etrafına daire çiz ve kalemi beklet → seçilir; kalemdeyken de taşınır
