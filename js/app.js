@@ -1,0 +1,291 @@
+// Kitaplık ekranı, yeni defter / ajanda oluşturma, PDF içe ve dışa aktarma.
+import { db, requestPersistence } from './db.js';
+import { newNotebook, newPlanner, COVER_COLORS, PAGE_TEMPLATES, PAPER_COLORS, uid, hasReligiousData, FORMAT_VERSION } from './model.js';
+import { drawPageBackground } from './templates.js';
+import { exportPdf, findEmbeddedData, pdfToPages, downloadBytes, safeFileName } from './pdfio.js';
+import { Editor } from './editor.js';
+import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
+
+const APP_VERSION = '1.0.0';
+
+class App {
+  constructor() {
+    this.lib = document.getElementById('library');
+    this.editor = new Editor(document.getElementById('editor'), this);
+    this.lastPages = JSON.parse(localStorage.getItem('fn.lastPages') || '{}');
+    this.buildLibrary();
+    this.refresh();
+    requestPersistence();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    window.addEventListener('pagehide', () => this.editor.flushSave());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.editor.flushSave(); });
+  }
+
+  rememberPage(id, i) { this.lastPages[id] = i; localStorage.setItem('fn.lastPages', JSON.stringify(this.lastPages)); }
+
+  buildLibrary() {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    this.lib.innerHTML = `
+      <header class="lib-head">
+        <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9a7f5"/><stop offset="1" stop-color="#f7a8c4"/></linearGradient></defs><rect x="6" y="4" width="26" height="32" rx="6" fill="url(#lg)"/><rect x="10" y="4" width="3" height="32" fill="#fff" opacity=".5"/><path d="M27 10l1.4 3 3.1.5-2.3 2.1.6 3.1-2.8-1.5-2.8 1.5.6-3.1-2.3-2.1 3.1-.5z" fill="#fff"/></svg>
+          <div><h1>Fairy Notebook</h1><small>Defterlerin ve ajandaların</small></div></div>
+        <div class="lib-actions">
+          <button class="btn primary" data-a="newnb">${icon('book', 18)} Yeni defter</button>
+          <button class="btn primary alt" data-a="newpl">${icon('calendar', 18)} Yeni ajanda</button>
+          <button class="btn" data-a="import">${icon('upload', 18)} PDF yükle</button>
+          <button class="ib" data-a="help" title="Yardım">?</button>
+        </div>
+      </header>
+      ${standalone ? '' : `<div class="tip">${icon('wand', 18)}<div><b>İpucu:</b> iPad'de Safari'de <b>Paylaş → Ana Ekrana Ekle</b> de. Uygulama tam ekran açılır ve notların daha güvenli saklanır. Yedek için defteri <b>PDF olarak indir</b>; PDF'i sonra buraya yükleyince yazmaya devam edersin.</div></div>`}
+      <section class="shelf"></section>
+      <footer class="lib-foot">Fairy Notebook ${APP_VERSION} · Notların yalnızca bu cihazda saklanır.</footer>
+      <input type="file" class="pdf-input" accept="application/pdf,.pdf" hidden>`;
+    this.lib.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'newnb') this.newNotebookDialog();
+      if (a === 'newpl') this.newPlannerDialog();
+      if (a === 'import') this.lib.querySelector('.pdf-input').click();
+      if (a === 'help') this.showHelp();
+      const card = e.target.closest('[data-nb]');
+      if (card && e.target.closest('.card-more')) return this.cardMenu(e.target.closest('.card-more'), card.dataset.nb);
+      if (card) this.openNotebook(card.dataset.nb);
+    });
+    this.lib.querySelector('.pdf-input').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) this.importPdf(f); });
+  }
+
+  async refresh() {
+    const list = (await db.listNotebooks()).sort((a, b) => b.updatedAt - a.updatedAt);
+    this.notebooks = list;
+    const shelf = this.lib.querySelector('.shelf');
+    if (!list.length) {
+      shelf.innerHTML = `<div class="empty"><p>Henüz defterin yok.</p><p class="muted">Yukarıdan <b>Yeni defter</b> ya da <b>Yeni ajanda</b> oluştur.</p></div>`;
+      return;
+    }
+    shelf.innerHTML = list.map((nb) => `
+      <div class="card" data-nb="${nb.id}">
+        <div class="cover" style="--c:${nb.cover}">
+          <span class="band"></span>
+          <div class="cover-label">${nb.kind === 'planner' ? `<b class="yr">${nb.year}</b>` : ''}<span>${esc(nb.title)}</span></div>
+        </div>
+        <div class="card-info"><div><b>${esc(nb.title)}</b><small>${nb.kind === 'planner' ? 'Ajanda' : 'Defter'} · ${nb.pageIds.length} sayfa · ${new Date(nb.updatedAt).toLocaleDateString('tr-TR')}</small></div>
+          <button class="ib card-more" title="Seçenekler">${icon('more', 20)}</button></div>
+      </div>`).join('');
+  }
+
+  async loadPages(nb) {
+    const pages = await db.getPages(nb.id);
+    const map = new Map(pages.map((p) => [p.id, p]));
+    const ordered = nb.pageIds.map((id) => map.get(id)).filter(Boolean);
+    // pageIds dışında kalmış sayfalar (yarım kalan kayıt) sona eklenir
+    for (const p of pages) if (!nb.pageIds.includes(p.id)) ordered.push(p);
+    ordered.forEach((p) => { delete p.nbId; p.items ||= []; p.strokes ||= []; });
+    return ordered;
+  }
+
+  async openNotebook(id) {
+    const nb = await db.getNotebook(id); if (!nb) return;
+    const pages = await this.loadPages(nb);
+    if (!pages.length) return toast('Bu defterde sayfa bulunamadı');
+    this.lib.classList.remove('active');
+    await this.editor.open(nb, pages, this.lastPages[id] || 0);
+  }
+  showLibrary() { this.editor.close(); this.lib.classList.add('active'); this.refresh(); }
+
+  coverPicker(sel) {
+    return `<div class="swatches covers">${COVER_COLORS.map((c) => `<button type="button" class="sw ${c === sel ? 'on' : ''}" data-cover="${c}" style="background:${c}"></button>`).join('')}</div>`;
+  }
+  bindCover(body, state) {
+    body.addEventListener('click', (e) => { const b = e.target.closest('[data-cover]'); if (!b) return; state.cover = b.dataset.cover; body.querySelectorAll('[data-cover]').forEach((x) => x.classList.toggle('on', x === b)); });
+  }
+
+  async newNotebookDialog() {
+    const st = { cover: COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)], tpl: 'lined', paper: 'white' };
+    const body = el(`<form class="form" onsubmit="return false">
+      <label>Defter adı <input name="title" placeholder="Örn. Ders notları" maxlength="60"></label>
+      <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
+      <div class="lbl">Sayfa türü <small class="muted">(her yeni sayfada değiştirebilirsin)</small></div>
+      <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button type="button" class="tpl ${t.id === st.tpl ? 'on' : ''}" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
+      <div class="lbl">Kâğıt rengi</div>
+      <div class="seg">${Object.entries(PAPER_COLORS).map(([k, v]) => `<button type="button" data-paper="${k}" class="${k === st.paper ? 'on' : ''}">${v.name}</button>`).join('')}</div>
+    </form>`);
+    const drawTpls = () => body.querySelectorAll('.tpl canvas').forEach((c, i) => { const ctx = c.getContext('2d'); ctx.setTransform(0.09, 0, 0, 0.09, 0, 0); drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, { paper: st.paper }); });
+    drawTpls();
+    this.bindCover(body, st);
+    body.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-tpl]'); const p = e.target.closest('[data-paper]');
+      if (t) { st.tpl = t.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach((x) => x.classList.toggle('on', x === t)); }
+      if (p) { st.paper = p.dataset.paper; body.querySelectorAll('[data-paper]').forEach((x) => x.classList.toggle('on', x === p)); drawTpls(); }
+    });
+    const ok = await dialog({ title: 'Yeni defter', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Oluştur', value: true, primary: true }] });
+    if (!ok) return;
+    const { nb, pages } = newNotebook({ title: body.querySelector('[name=title]').value.trim() || 'Yeni defter', cover: st.cover, defaultTemplate: st.tpl, paper: st.paper, pages: 3 });
+    await db.saveAll(nb, pages);
+    this.lib.classList.remove('active');
+    await this.editor.open(nb, pages, 0);
+  }
+
+  async newPlannerDialog() {
+    const now = new Date();
+    const defYear = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
+    const st = { cover: '#b9a7f5', paper: 'white' };
+    const years = [defYear - 1, defYear, defYear + 1, defYear + 2];
+    const body = el(`<form class="form" onsubmit="return false">
+      <label>Ajanda adı <input name="title" placeholder="${defYear} Ajandam" maxlength="60"></label>
+      <label>Yıl <select name="year">${years.map((y) => `<option ${y === defYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+      <div class="lbl">Kapak rengi</div>${this.coverPicker(st.cover)}
+      <div class="lbl">İçinde olacaklar</div>
+      <div class="checks">
+        <label class="chk"><input type="checkbox" checked disabled> Kapak, yıllık bakış, yıllık hedefler</label>
+        <label class="chk"><input type="checkbox" checked disabled> 12 aylık takvim (resmî tatiller işaretli)</label>
+        <label class="chk"><input type="checkbox" name="weekly" checked> Haftalık sayfalar (yaklaşık 53 sayfa)</label>
+        <label class="chk"><input type="checkbox" name="daily"> Bütün günlük sayfalar (365 sayfa)</label>
+        <small class="muted">Günlük sayfaları baştan eklemezsen de olur: takvimde bir güne dokununca o günün sayfası oluşur.</small>
+      </div>
+      <label>Not sayfası sayısı <input name="notes" type="number" min="0" max="50" value="6"></label>
+      <div class="lbl">Hafta başlangıcı</div>
+      <div class="seg"><button type="button" data-ws="1" class="on">Pazartesi</button><button type="button" data-ws="0">Pazar</button></div>
+      <p class="muted small yrnote"></p>
+    </form>`);
+    let ws = 1;
+    const note = () => { const y = +body.querySelector('[name=year]').value; body.querySelector('.yrnote').textContent = hasReligiousData(y) ? '' : `Not: ${y} için dinî bayram tarihleri henüz uygulamada yok; sabit resmî tatiller işaretlenir.`; };
+    note(); body.querySelector('[name=year]').addEventListener('change', note);
+    this.bindCover(body, st);
+    body.addEventListener('click', (e) => { const b = e.target.closest('[data-ws]'); if (b) { ws = +b.dataset.ws; body.querySelectorAll('[data-ws]').forEach((x) => x.classList.toggle('on', x === b)); } });
+    const ok = await dialog({ title: 'Yeni ajanda', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Ajandayı oluştur', value: true, primary: true }] });
+    if (!ok) return;
+    const year = +body.querySelector('[name=year]').value;
+    const { nb, pages } = newPlanner({
+      title: body.querySelector('[name=title]').value.trim() || `${year} Ajandam`, cover: st.cover, year, weekStart: ws,
+      weekly: body.querySelector('[name=weekly]').checked, daily: body.querySelector('[name=daily]').checked,
+      notes: Math.max(0, Math.min(50, +body.querySelector('[name=notes]').value || 0)), paper: st.paper,
+    });
+    await db.saveAll(nb, pages);
+    this.lib.classList.remove('active');
+    await this.editor.open(nb, pages, 0);
+    toast(`${pages.length} sayfalık ${year} ajandan hazır ✨`);
+  }
+
+  async cardMenu(anchor, id) {
+    const nb = this.notebooks.find((n) => n.id === id);
+    const box = el(`<div class="menu">
+      <button data-m="open">Aç</button>
+      <button data-m="pdf">${icon('pdf', 18)} PDF olarak indir</button>
+      <button data-m="rename">Yeniden adlandır</button>
+      <button data-m="cover">Kapak rengi</button>
+      <button data-m="dup">${icon('copy', 18)} Kopyasını oluştur</button>
+      <button data-m="del" class="danger">${icon('trash', 18)} Sil</button></div>`);
+    box.onclick = async (e) => {
+      const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
+      closePopover();
+      if (m === 'open') this.openNotebook(id);
+      if (m === 'pdf') this.exportNotebook(nb, await this.loadPages(nb));
+      if (m === 'rename') {
+        const body = el(`<form class="form" onsubmit="return false"><label>Yeni ad <input name="t" value="${esc(nb.title)}" maxlength="60"></label></form>`);
+        const ok = await dialog({ title: 'Yeniden adlandır', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
+        if (ok) { nb.title = body.querySelector('input').value.trim() || nb.title; nb.updatedAt = Date.now(); await db.putNotebook(nb); this.refresh(); }
+      }
+      if (m === 'cover') {
+        const st = { cover: nb.cover }; const body = el(`<div>${this.coverPicker(nb.cover)}</div>`); this.bindCover(body, st);
+        const ok = await dialog({ title: 'Kapak rengi', body, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Kaydet', value: true, primary: true }] });
+        if (ok) { nb.cover = st.cover; await db.putNotebook(nb); this.refresh(); }
+      }
+      if (m === 'dup') {
+        const pages = await this.loadPages(nb);
+        await this.saveImported({ ...nb, title: nb.title + ' (kopya)' }, pages, true);
+        toast('Kopya oluşturuldu');
+      }
+      if (m === 'del') {
+        const ok = await dialog({ title: 'Defter silinsin mi?', body: `<p><b>${esc(nb.title)}</b> ve içindeki bütün sayfalar bu cihazdan silinecek. Önce PDF olarak indirmeni öneririm.</p>`, buttons: [{ label: 'Vazgeç', value: false }, { label: 'Sil', value: true, danger: true }] });
+        if (ok) { await db.deleteNotebook(id); this.refresh(); toast('Defter silindi'); }
+      }
+    };
+    popover(anchor, box);
+  }
+
+  async exportNotebook(nb, pages) {
+    const prog = progressDialog('PDF hazırlanıyor');
+    try {
+      const bytes = await exportPdf(nb, pages, (i, n) => prog.set(i, n));
+      prog.close();
+      const name = safeFileName(nb.title) + ' ' + new Date().toISOString().slice(0, 10) + '.pdf';
+      const file = new File([bytes], name, { type: 'application/pdf' });
+      // iPad'de paylaşım menüsü "Dosyalar'a Kaydet" seçeneğini verir
+      if (navigator.canShare?.({ files: [file] }) && /iPad|iPhone|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
+        const choice = await dialog({ title: 'PDF hazır', body: `<p><b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)</p><p class="muted">Bu PDF'i sonra <b>PDF yükle</b> ile geri yüklersen bütün yazıların düzenlenebilir hâlde gelir.</p>`,
+          buttons: [{ label: 'İndir', value: 'dl' }, { label: 'Paylaş / Dosyalar\'a kaydet', value: 'share', primary: true }] });
+        if (choice === 'share') { try { await navigator.share({ files: [file], title: nb.title }); } catch (e) { if (e.name !== 'AbortError') downloadBytes(bytes, name); } return; }
+        if (choice !== 'dl') return;
+      }
+      downloadBytes(bytes, name);
+      toast('PDF indirildi');
+    } catch (e) {
+      prog.close(); console.error(e); dialog({ title: 'PDF oluşturulamadı', body: `<p>${esc(e.message)}</p>` });
+    }
+  }
+
+  async importPdf(file) {
+    const prog = progressDialog('PDF açılıyor');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const data = await findEmbeddedData(bytes);
+      if (data) {
+        prog.close();
+        if (data.version > FORMAT_VERSION) toast('Bu PDF daha yeni bir sürümle kaydedilmiş; yine de açıyorum.');
+        const nb = data.notebook; const pages = data.pages;
+        const existing = await db.getNotebook(nb.id);
+        let asCopy = false;
+        if (existing) {
+          const ch = await dialog({ title: 'Bu defter cihazda zaten var', body: `<p><b>${esc(existing.title)}</b> bu cihazda var (son değişiklik: ${new Date(existing.updatedAt).toLocaleString('tr-TR')}).</p><p>PDF'teki hâli: ${new Date(data.exportedAt).toLocaleString('tr-TR')}.</p>`,
+            buttons: [{ label: 'Vazgeç', value: null }, { label: 'Kopya olarak ekle', value: 'copy' }, { label: 'PDF\'teki hâliyle değiştir', value: 'replace', primary: true }] });
+          if (!ch) return;
+          if (ch === 'replace') await db.deleteNotebook(nb.id); else asCopy = true;
+        }
+        const saved = await this.saveImported(nb, pages, asCopy);
+        toast('Defter geri yüklendi; yazmaya devam edebilirsin ✨');
+        return this.openNotebook(saved.id);
+      }
+      prog.set(0, 1, 'Sayfalar resme çevriliyor…');
+      const pages = await pdfToPages(bytes, (i, n) => prog.set(i, n));
+      prog.close();
+      const { nb } = newNotebook({ title: file.name.replace(/\.pdf$/i, ''), cover: COVER_COLORS[4], defaultTemplate: 'lined' });
+      nb.pageIds = pages.map((p) => p.id);
+      await db.saveAll(nb, pages);
+      toast('PDF açıldı. Üzerine yazabilirsin.');
+      this.openNotebook(nb.id);
+    } catch (e) {
+      prog.close(); console.error(e);
+      dialog({ title: 'PDF açılamadı', body: `<p>${esc(e.message || String(e))}</p>` });
+    }
+  }
+
+  async saveImported(nb, pages, asCopy) {
+    const copy = JSON.parse(JSON.stringify({ nb, pages }));
+    if (asCopy) {
+      copy.nb.id = uid();
+      copy.pages.forEach((p) => { p.id = uid(); });
+      if (!copy.nb.title.endsWith('(kopya)')) copy.nb.title += ' (yüklenen)';
+    }
+    copy.nb.pageIds = copy.pages.map((p) => p.id);
+    copy.nb.updatedAt = Date.now();
+    await db.saveAll(copy.nb, copy.pages);
+    this.refresh();
+    return copy.nb;
+  }
+
+  showHelp() {
+    dialog({ title: 'İpuçları', body: `<ul class="help">
+      <li><b>Kalem kutusu:</b> bir kaleme dokun, seç. Seçili kaleme tekrar dokun: tür, kalınlık ve renk değiştir.</li>
+      <li><b>Apple Pencil ile yaz, parmakla gez:</b> bir parmakla kaydır, iki parmakla yakınlaştır.</li>
+      <li><b>İki parmakla dokun:</b> geri al. <b>Üç parmakla dokun:</b> yinele.</li>
+      <li><b>Sayfa değiştir:</b> sayfa ekrana sığmışken parmağınla hızlıca sağa/sola kaydır ya da alttaki oklar.</li>
+      <li><b>Düz çizgi:</b> çizerken kalemi sonda yarım saniye bekletirsen çizgi dümdüz olur.</li>
+      <li><b>Karalayarak sil:</b> bir yazının üzerine zikzak çiz, yazı silinir.</li>
+      <li><b>Güzel yazma:</b> Kement ile yazıyı seç → <b>Güzelleştir</b>. Satır düzleşir, kelime aralıkları eşitlenir, çizgili sayfada çizgiye oturur.</li>
+      <li><b>Ajanda:</b> sağdaki ay sekmelerine, takvimdeki günlere ve hafta numaralarına parmakla dokun; ilgili sayfaya gider. Olmayan günlük sayfa o an oluşur. Alttaki takvim düğmesi bugüne gider.</li>
+      <li><b>Sticker, yapışkan not, bant, etiket:</b> ekledikten sonra El aracıyla taşı, köşeden büyüt, üstteki mor noktadan döndür. Yazılı notlarda çift dokununca klavye açılır; istersen üstüne kalemle de yaz.</li>
+      <li><b>Yedek ve taşıma:</b> ⋯ menüsü → PDF olarak indir. Bu PDF her yerde açılır; Fairy Notebook'a geri yüklenince yazıların düzenlenebilir gelir.</li>
+      <li><b>Herhangi bir PDF:</b> PDF yükle ile açıp üzerine not alabilirsin.</li></ul>` });
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => { window.fairy = new App(); });

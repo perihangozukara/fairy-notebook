@@ -1,0 +1,78 @@
+# ✦ Fairy Notebook
+
+Tablet (iPad + Apple Pencil) ve telefon için el yazısı **defter** ve **ajanda** uygulaması.
+Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygulama gibi açılır.
+
+**Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
+
+## Bu sürümde (1.0.0) neler var
+
+### Defterler
+- Çizgili, kareli, noktalı, boş, Cornell ve yapılacaklar sayfaları
+- Her defterin kendi varsayılan sayfa türü; "Sayfa ekle" dediğinde istediğin türü seçersin
+- Beyaz, krem, gri ve koyu kâğıt rengi; 10 kapak rengi
+- Sayfa çoğaltma, silme, taşıma, sayfa türünü sonradan değiştirme
+- Sayfa listesi (küçük resimler)
+
+### Ajanda üretici
+- Yılı seç → kapak, yıllık bakış, yıllık hedefler, 12 aylık takvim, haftalık sayfalar, not sayfaları
+- İstersen 365 günlük sayfa baştan; istemezsen takvimde güne dokununca o günün sayfası oluşur
+- Türkiye resmî tatilleri işaretli (dinî bayramlar 2026 ve 2027 için Diyanet takviminden)
+- Sağda ay sekmeleri; ay, hafta ve gün sayfaları birbirine bağlı (PDF'te de tıklanır)
+- Pazartesi ya da Pazar ile başlayan hafta
+- "Bugün" düğmesi
+
+### Kalemler
+- Kalem kutusu: 7 hazır kalem; seçili kaleme tekrar dokununca tür, kalınlık ve renk
+- Tükenmez, dolma kalem, keçeli (kalın), kurşun kalem, fosforlu kalem
+- Apple Pencil basıncına duyarlı çizgi
+- Basılı tut → düz çizgi
+- Silgi: bütün çizgiyi ya da yalnızca dokunduğun kısmı silme
+- Karalayarak silme (yazının üstüne zikzak çiz)
+- Geri al / yinele (iki parmakla dokun = geri al, üç parmakla = yinele)
+
+### Güzel yazma
+- Kement ile yazıyı seç → **Güzelleştir**: satır düzleşir, kelime aralıkları eşitlenir, çizgili sayfada çizgiye oturur
+- **Yumuşat**: titrek çizgileri yumuşatır
+- Ayarlardan genel yazı yumuşatma seviyesi
+
+### Süsleme
+- Uygulamaya özel çizilmiş 24 sticker (Sevimli, Doğa, Ajanda)
+- Yapışkan not (6 renk), süs bandı (6 desen × 6 renk), etiket, yazı kutusu, resim ekleme
+- Taşı, köşeden büyüt, döndür, öne/arkaya al
+
+### Seçim
+- Kement ile yazı ve öğeleri seç: taşı, büyüt, döndür, renk değiştir, çoğalt, kopyala → başka sayfaya yapıştır, sil
+
+### PDF
+- Her defteri PDF olarak indir. Yazılar vektör olarak gömülür; her yakınlaştırmada nettir.
+- **Düzenlenebilir veri PDF'in içinde:** PDF'i yeni sürüme ya da başka bir cihaza **PDF yükle** ile yüklersen yazıların, sticker'ların ve sayfaların düzenlenebilir hâlde geri gelir.
+- Herhangi bir PDF'i açıp üzerine not alabilirsin.
+
+## Notlar nerede saklanıyor?
+- Notların yalnızca **senin cihazında** (tarayıcının kendi veritabanında) durur. Bu GitHub deposuna notların gitmez; depoda yalnızca uygulamanın kodu var.
+- Safari, uzun süre açılmayan web sitelerinin verilerini silebilir. Bunu önlemek için **Ana Ekrana Ekle** ve düzenli olarak **PDF olarak indir**.
+
+## Klasör yapısı
+```
+index.html            uygulamanın giriş sayfası
+css/app.css           görünüm
+js/app.js             kitaplık, yeni defter/ajanda, PDF içe-dışa aktarma
+js/editor.js          düzenleyici: kalem, silgi, kement, öğeler, sayfalar
+js/model.js           veri yapısı, ajanda üretici, tatiller
+js/templates.js       sayfa şablonları ve ajanda bağlantıları
+js/render.js          çizgi geometrisi ve çizim
+js/beautify.js        güzel yazma, yumuşatma, karalayarak silme
+js/stickers.js        sticker, bant, not, etiket görselleri
+js/pdfio.js           PDF oluşturma ve okuma
+js/db.js              cihazdaki kayıt (IndexedDB)
+sw.js                 çevrimdışı çalışma
+vendor/               pdf-lib, pdf.js, perfect-freehand
+```
+
+## Kullanılan açık kaynak kütüphaneler
+- [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT): PDF oluşturma
+- [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0): dışarıdan gelen PDF'leri açma
+- [perfect-freehand](https://github.com/steveruizok/perfect-freehand) (MIT): basınca duyarlı kalem çizgisi
+
+Planlanan özellikler: [YOL-HARITASI.md](YOL-HARITASI.md)
