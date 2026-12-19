@@ -5,6 +5,11 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.2.0'da yeni
+- **6 günlük sayfa türü:** günlük planlayıcı, günlük not (tam sayfa çizgili), şükür ve ruh hâli, saatlik program (06:00–23:00), düz boş, noktalı
+- Ajandada **+ → Günlük sayfa ekle**: tarihi seç, türe dokun. Seçtiğin tür hatırlanır; takvimde güne dokununca da o tür gelir.
+- Aynı güne birden fazla günlük sayfa eklenebilir
+
 ## 1.1.0'da yeni
 - Seçim menüsü (Sil, Çoğalt, Kopyala, Öne, Arkaya) iPad'de dokunuşla çalışıyor
 - **Otomatik şekiller:** çizimin sonunda kalemi bekletince daire, dikdörtgen, üçgen, kalp, yıldız, baklava ya da düz çizgi

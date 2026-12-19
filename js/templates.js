@@ -322,7 +322,96 @@ function dayLayout(page) {
   const colW = (R(page) - 60 - 60) / 3;
   return { land, progR: 60 + colW, rx: 60 + colW + 30, rw: colW, notesX: 60 + colW * 2 + 60, notesW: colW, notesY: 200 };
 }
+// Günlük sayfa türleri
+export const DAY_STYLES = [
+  { id: 'planner', name: 'Günlük planlayıcı', desc: 'Program, öncelikler, yapılacaklar, notlar' },
+  { id: 'diary', name: 'Günlük not', desc: 'Tarih ve tam sayfa çizgili yazı alanı' },
+  { id: 'gratitude', name: 'Şükür ve ruh hâli', desc: '3 şükür, ruh hâli, günün anı, yarın için' },
+  { id: 'schedule', name: 'Saatlik program', desc: '06:00–23:00 yarım saatlik dilimler' },
+  { id: 'blank', name: 'Düz boş', desc: 'Yalnızca tarih; altı tamamen boş' },
+  { id: 'dotted', name: 'Noktalı', desc: 'Tarih ve noktalı sayfa' },
+];
+function dayHeader(ctx, page, nb, accent) {
+  const d = parseIso(page.meta.date); const hol = holidayOf(d); const land = isLand(page);
+  font(ctx, land ? 80 : 96, 600, SERIF); ctx.fillStyle = hol ? HOLIDAY : ink(nb); ctx.fillText(String(d.getDate()), 60, land ? 100 : 135);
+  const nx = 60 + ctx.measureText(String(d.getDate())).width + 22;
+  font(ctx, land ? 26 : 30, 600); ctx.fillStyle = ink(nb); ctx.fillText(TR_DAYS[d.getDay()], nx, land ? 62 : 88);
+  font(ctx, land ? 19 : 22, 600); ctx.fillStyle = accent; ctx.fillText(trUpper(TR_MONTHS[d.getMonth()] + ' ' + d.getFullYear()) + '  ·  HAFTA ' + isoWeekNumber(d), nx, land ? 94 : 124);
+  if (hol) { font(ctx, 17, 700); ctx.fillStyle = HOLIDAY; if (land) ctx.fillText(hol, nx + 420, 94); else ctx.fillText(hol, nx, 152); }
+  const hb = land ? 118 : 170;
+  ctx.strokeStyle = alpha(accent, 0.8); ctx.lineWidth = 3; hline(ctx, 60, R(page), hb);
+  return hb;
+}
+function face(ctx, cx, cy, r, mood, color) {
+  ctx.lineWidth = 2; ctx.strokeStyle = color;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = color; [-1, 1].forEach((k) => { ctx.beginPath(); ctx.arc(cx + k * r * 0.35, cy - r * 0.2, r * 0.09, 0, Math.PI * 2); ctx.fill(); });
+  ctx.beginPath();
+  const my = cy + r * 0.35, c = (mood - 2) * r * 0.22; // -2..2 → üzgün..mutlu
+  ctx.moveTo(cx - r * 0.4, my - c * 0.3); ctx.quadraticCurveTo(cx, my + c, cx + r * 0.4, my - c * 0.3); ctx.stroke();
+}
+function section(ctx, nb, accent, title, x, y) { font(ctx, 18, 700); ctx.fillStyle = accent; ctx.fillText(title, x, y); }
+function drawDayAlt(ctx, page, nb, P, accent, style) {
+  const hb = dayHeader(ctx, page, nb, accent);
+  const land = isLand(page), Rr = R(page), H = page.h;
+  ctx.strokeStyle = P.line; ctx.lineWidth = 1.4;
+  if (style === 'blank') return;
+  if (style === 'dotted') { ctx.fillStyle = P.dot; drawDots(ctx, 50, hb + 6, Rr, H - 50); return; }
+  if (style === 'diary') {
+    linesIn(ctx, 60, Rr, hb + 10, H - 120, LINE_GAP);
+    section(ctx, nb, accent, 'RUH HÂLİM', 60, H - 70);
+    for (let i = 0; i < 5; i++) face(ctx, 210 + i * 64, H - 77, 20, 4 - i, alpha(accent, 0.9));
+    return;
+  }
+  if (style === 'gratitude') {
+    const colW = land ? (Rr - 60 - 40) / 2 : Rr - 60;
+    const x1 = 60, x2 = land ? 60 + colW + 40 : 60;
+    let y = hb + 40;
+    section(ctx, nb, accent, 'BUGÜN ŞÜKRETTİĞİM 3 ŞEY', x1, y);
+    for (let i = 0; i < 3; i++) {
+      const yy = y + 46 + i * 52;
+      ctx.fillStyle = alpha(accent, 0.18); ctx.beginPath(); ctx.arc(x1 + 14, yy - 6, 13, 0, Math.PI * 2); ctx.fill();
+      font(ctx, 15, 700); ctx.fillStyle = ink(nb); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x1 + 14, yy - 1); ctx.textAlign = 'left';
+      ctx.strokeStyle = P.line; hline(ctx, x1 + 38, x1 + colW, yy + 8);
+    }
+    y += 230;
+    section(ctx, nb, accent, 'RUH HÂLİM', x1, y);
+    for (let i = 0; i < 5; i++) face(ctx, x1 + 30 + i * 74, y + 50, 25, 4 - i, alpha(accent, 0.9));
+    y += 110;
+    section(ctx, nb, accent, 'BUGÜNÜN EN GÜZEL ANI', x1, y);
+    const momentEnd = land ? H - 50 : y + 230;
+    ctx.fillStyle = alpha(accent, 0.08); rrect(ctx, x1, y + 14, colW, momentEnd - y - 14, 16); ctx.fill();
+    ctx.strokeStyle = P.line; linesIn(ctx, x1 + 14, x1 + colW - 14, y + 14, momentEnd - 6, 42);
+    let y2 = land ? hb + 40 : momentEnd + 50;
+    const rest = (H - 50 - y2) / 2;
+    section(ctx, nb, accent, 'KENDİME NOTUM', x2, y2); ctx.strokeStyle = P.line; linesIn(ctx, x2, x2 + colW, y2 + 6, y2 + rest - 20, 42);
+    y2 += rest;
+    section(ctx, nb, accent, 'YARIN İÇİN', x2, y2); ctx.strokeStyle = P.line; linesIn(ctx, x2, x2 + colW, y2 + 6, H - 50, 42);
+    return;
+  }
+  if (style === 'schedule') {
+    const listX = land ? Rr - (Rr - 60) * 0.3 : Rr - 300;
+    const top = hb + 30, rows = 18, rh = (H - 50 - top) / rows;
+    for (let i = 0; i < rows; i++) {
+      const y = top + i * rh;
+      font(ctx, 15, 600); ctx.fillStyle = soft(nb); ctx.fillText(String(6 + i).padStart(2, '0') + ':00', 60, y + 20);
+      ctx.strokeStyle = P.line; ctx.lineWidth = 1.4; hline(ctx, 60, listX - 30, y + rh);
+      ctx.setLineDash([4, 6]); ctx.globalAlpha = 0.7; hline(ctx, 130, listX - 30, y + rh / 2); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    vline(ctx, 122, top, H - 50);
+    section(ctx, nb, accent, 'YAPILACAKLAR', listX, top + 4);
+    const half = top + (H - 50 - top) * 0.55;
+    for (let y = top + 44; y < half; y += 44) {
+      ctx.lineWidth = 2; ctx.strokeStyle = alpha(accent, 0.7); rrect(ctx, listX + 2, y - 20, 22, 22, 5); ctx.stroke();
+      ctx.lineWidth = 1.4; ctx.strokeStyle = P.line; hline(ctx, listX + 36, Rr, y + 6);
+    }
+    section(ctx, nb, accent, 'NOTLAR', listX, half + 30);
+    ctx.strokeStyle = P.line; linesIn(ctx, listX, Rr, half + 36, H - 50, 42);
+  }
+}
 function drawDay(ctx, page, nb, P, accent) {
+  const style = page.meta.style || 'planner';
+  if (style !== 'planner') return drawDayAlt(ctx, page, nb, P, accent, style);
   const d = parseIso(page.meta.date);
   const hol = holidayOf(d);
   const L = dayLayout(page);

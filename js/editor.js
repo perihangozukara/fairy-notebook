@@ -3,7 +3,7 @@ import { db } from './db.js';
 import {
   PAGE_TEMPLATES, newPageFor, pageTitle, plannerSortKey, uid, iso, parseIso, weekStartOf, TR_MONTHS, holidayOf,
 } from './model.js';
-import { drawPageBackground, plannerLinks } from './templates.js';
+import { drawPageBackground, plannerLinks, DAY_STYLES } from './templates.js';
 import {
   TOOLS, drawStrokes, drawStroke, strokePath, clearStrokeCaches, strokeBBox, distToSeg, pointInPoly, loadImage,
   itemImageSrc, renderPageCanvas, setUserSmoothing,
@@ -870,7 +870,7 @@ export class Editor {
         if (this.nb.kind !== 'planner') return;
         const yr = t.kind === 'day' ? parseIso(t.date).getFullYear() : (t.year || this.nb.year);
         void yr;
-        const pg = t.kind === 'day' ? newPageFor(this.nb, 'p-day', { meta: { year: this.nb.year, date: t.date } }) : newPageFor(this.nb, 'p-week', { meta: { year: this.nb.year, week: t.week } });
+        const pg = t.kind === 'day' ? newPageFor(this.nb, 'p-day', { meta: { year: this.nb.year, date: t.date, style: this.nb.dayStyle || 'planner' } }) : newPageFor(this.nb, 'p-week', { meta: { year: this.nb.year, week: t.week } });
         i = await this.insertSorted(pg);
         toast(t.kind === 'day' ? 'Günlük sayfa oluşturuldu' : 'Haftalık sayfa oluşturuldu');
       }
@@ -893,23 +893,39 @@ export class Editor {
   addPageDialog() {
     const planner = this.nb.kind === 'planner';
     const cur = this.page.meta || {};
-    const defDate = cur.date || (cur.week) || iso(new Date(Math.max(new Date(this.nb.year || 2027, 0, 1), Math.min(new Date(), new Date(this.nb.year || 2027, 11, 31)))));
+    const defDate = cur.date || (cur.week) || (cur.month != null ? iso(new Date(this.nb.year, cur.month, 1)) : '') || iso(new Date(Math.max(new Date(this.nb.year || 2027, 0, 1), Math.min(new Date(), new Date(this.nb.year || 2027, 11, 31)))));
     const body = el(`<div class="addpage">
       <p class="muted">Sayfa türünü seç. Yeni sayfa ${planner ? 'tarih sırasına ya da bu sayfadan sonraya' : 'bu sayfadan sonraya'} eklenir.</p>
       <div class="tpl-grid">${PAGE_TEMPLATES.map((t) => `<button class="tpl" data-tpl="${t.id}"><canvas width="90" height="127"></canvas><span>${t.name}</span></button>`).join('')}</div>
       ${planner ? `<h3>Ajanda sayfası</h3>
       <div class="planner-add">
         <label>Tarih <input type="date" value="${defDate}" min="${this.nb.year}-01-01" max="${this.nb.year}-12-31"></label>
-        <div class="btns"><button class="btn" data-p="p-day">Günlük sayfa</button><button class="btn" data-p="p-week">Haftalık sayfa</button><button class="btn" data-p="p-month">Aylık sayfa</button><button class="btn" data-p="p-notes">Not sayfası</button></div>
+        <div class="lbl2">Günlük sayfa ekle <small class="muted">— türe dokununca seçtiğin tarihe eklenir</small></div>
+        <div class="tpl-grid day-grid">${DAY_STYLES.map((d) => `<button class="tpl" data-day="${d.id}"><canvas width="90" height="127"></canvas><span>${d.name}</span></button>`).join('')}</div>
+        <div class="btns"><button class="btn" data-p="p-week">Haftalık sayfa</button><button class="btn" data-p="p-month">Aylık sayfa</button><button class="btn" data-p="p-notes">Not sayfası</button></div>
       </div>` : ''}
       <label class="chk"><input type="checkbox" class="atend"> Sona ekle</label></div>`);
-    body.querySelectorAll('.tpl canvas').forEach((c, i) => {
+    body.querySelectorAll('[data-tpl] canvas').forEach((c, i) => {
       const ctx = c.getContext('2d'); ctx.scale(0.09, 0.09);
       drawPageBackground(ctx, { template: PAGE_TEMPLATES[i].id, w: 1000, h: 1414 }, this.nb);
     });
+    body.querySelectorAll('[data-day] canvas').forEach((c, i) => {
+      const ctx = c.getContext('2d'); ctx.scale(0.09, 0.09);
+      drawPageBackground(ctx, { template: 'p-day', w: 1000, h: 1414, meta: { year: this.nb.year, date: defDate.length === 10 ? defDate : iso(new Date()), style: DAY_STYLES[i].id } }, this.nb);
+    });
+    body.querySelector(`[data-day="${this.nb.dayStyle || 'planner'}"]`)?.classList.add('on');
     const done = dialog({ title: 'Sayfa ekle', body, buttons: [{ label: 'Vazgeç', value: null }] });
     body.addEventListener('click', async (e) => {
-      const tb = e.target.closest('[data-tpl]'); const pb = e.target.closest('[data-p]');
+      const tb = e.target.closest('[data-tpl]'); const pb = e.target.closest('[data-p]'); const db2 = e.target.closest('[data-day]');
+      if (db2) {
+        document.querySelector('.modal-wrap')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        const date = body.querySelector('input[type=date]').value || defDate;
+        this.nb.dayStyle = db2.dataset.day; // takvimde güne dokununca da bu tür gelir
+        const pg = newPageFor(this.nb, 'p-day', { meta: { year: this.nb.year, date, style: db2.dataset.day } });
+        const i = await this.insertSorted(pg);
+        toast('Günlük sayfa eklendi');
+        return this.goTo(i);
+      }
       if (!tb && !pb) return;
       const atEnd = body.querySelector('.atend').checked;
       document.querySelector('.modal-wrap')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));

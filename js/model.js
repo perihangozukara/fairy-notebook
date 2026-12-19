@@ -171,7 +171,11 @@ export function pageTitle(page) {
       const ws = parseIso(m.week); const we = addDays(ws, 6);
       return 'Hafta ' + isoWeekNumber(ws) + ' · ' + ws.getDate() + ' ' + TR_MONTHS[ws.getMonth()].slice(0, 3) + ' – ' + we.getDate() + ' ' + TR_MONTHS[we.getMonth()].slice(0, 3);
     }
-    case 'p-day': { const d = parseIso(m.date); return d.getDate() + ' ' + TR_MONTHS[d.getMonth()] + ' ' + TR_DAYS_SHORT[d.getDay()]; }
+    case 'p-day': {
+      const d = parseIso(m.date);
+      const st = { diary: ' · Günlük not', gratitude: ' · Şükür', schedule: ' · Saatlik', blank: ' · Boş', dotted: ' · Noktalı' }[m.style] || '';
+      return d.getDate() + ' ' + TR_MONTHS[d.getMonth()] + ' ' + TR_DAYS_SHORT[d.getDay()] + st;
+    }
     case 'p-notes': return 'Notlar';
     case 'pdf': return 'PDF sayfası';
     default: return (PAGE_TEMPLATES.find((x) => x.id === t) || { name: 'Sayfa' }).name;
