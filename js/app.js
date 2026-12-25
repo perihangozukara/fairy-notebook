@@ -8,7 +8,7 @@ import { makeZip, readZip } from './zip.js';
 import { Editor } from './editor.js';
 import { icon, el, esc, toast, dialog, popover, closePopover, progressDialog } from './ui.js';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 
 class App {
   constructor() {
@@ -198,7 +198,7 @@ class App {
       <div class="card" data-nb="${nb.id}">
         <div class="cover ${nb.coverDesign ? 'art' : ''}" style="--c:${nb.cover}" ${nb.coverDesign ? `data-design="${nb.coverDesign}"` : ''}>
           <span class="band"></span>
-          <div class="cover-label">${nb.kind === 'planner' ? `<b class="yr">${nb.year}</b>` : ''}<span>${esc(nb.title)}</span></div>
+          <div class="cover-label${nb.coverDesign === 'wizard' ? ' gold' : ''}">${nb.kind === 'planner' ? `<b class="yr">${nb.year}</b>` : ''}<span>${esc(nb.title)}</span></div>
         </div>
         <div class="card-info"><div><b>${esc(nb.title)}</b><small>${nb.kind === 'planner' ? 'Ajanda' : 'Defter'} · ${nb.pageIds.length} sayfa · ${new Date(nb.updatedAt).toLocaleDateString('tr-TR')}</small></div>
           <button class="ib card-more" title="Seçenekler">${icon('more', 20)}</button></div>

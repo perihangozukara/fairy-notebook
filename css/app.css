@@ -313,3 +313,4 @@ input, select, textarea { font: inherit; color: inherit; -webkit-user-select: te
 .ps-prev { display: flex; align-items: center; justify-content: center; height: 260px; border-radius: 14px; background: repeating-conic-gradient(#eee 0 25%, #fafafa 0 50%) 0 0 / 20px 20px; }
 .ps-prev img { max-width: 92%; max-height: 240px; }
 .dz.photo canvas { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.cover-label.gold { top: auto; bottom: 22%; background: none; color: #f3d98f; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 17px; text-shadow: 0 2px 4px rgba(0,0,0,.6); }

@@ -46,7 +46,7 @@ export function drawPageBackground(ctx, page, nb, images) {
   else if (t === 'cover') {
     drawCoverArt(ctx, W, H, nb?.coverDesign || 'solid', nb?.cover || '#b9a7f5', nb?.coverImage);
     const typeName = NOTEBOOK_TYPES.find((x) => x.id === nb?.type)?.name;
-    drawCoverLabel(ctx, W, H, nb?.title || 'Defter', nb?.type && nb.type !== 'blank' ? typeName.toLocaleUpperCase('tr-TR') : '');
+    drawCoverLabel(ctx, W, H, nb?.title || 'Defter', nb?.type && nb.type !== 'blank' ? typeName.toLocaleUpperCase('tr-TR') : '', nb?.coverDesign);
   }
   else if (t.startsWith('p-')) drawPlannerPage(ctx, page, nb, P);
   else drawExtraTemplate(ctx, page, nb, P);

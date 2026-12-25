@@ -388,6 +388,187 @@ T.smart = (ctx, page, nb, P, A) => {
   });
 };
 
+// ---------- Büyücülük okulu (parşömen sayfalar, uygulamaya özel tasarım) ----------
+const WZ = { ink: '#3b2614', gold: '#9a6a1f', soft: '#7a5a3a', line: 'rgba(110,72,34,0.32)' };
+const WZP = { line: WZ.line };
+const WZNB = { paper: 'white' };
+function wzStar(ctx, x, y, r) { starShape(ctx, x, y, r, r * 0.42); ctx.fill(); }
+function parchment(ctx, page) {
+  const W = page.w, H = page.h, R = rand(11 + Math.round(W));
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, '#f7ecd2'); g.addColorStop(0.7, '#eedcb3'); g.addColorStop(1, '#d9bd88');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) { // lekeler
+    const x = R() * W, y = R() * H, r = 30 + R() * 120;
+    const sg = ctx.createRadialGradient(x, y, 0, x, y, r); sg.addColorStop(0, 'rgba(150,100,40,0.07)'); sg.addColorStop(1, 'rgba(150,100,40,0)');
+    ctx.fillStyle = sg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 2600; i++) { ctx.fillStyle = `rgba(110,70,30,${R() * 0.07})`; ctx.fillRect(R() * W, R() * H, 1.6, 1.6); }
+  // çerçeve
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 3; rrect(ctx, 30, 30, W - 60, H - 60, 14); ctx.stroke();
+  ctx.lineWidth = 1.2; rrect(ctx, 40, 40, W - 80, H - 80, 10); ctx.stroke();
+  ctx.fillStyle = WZ.gold;
+  for (const [x, y] of [[30, 30], [W - 30, 30], [30, H - 30], [W - 30, H - 30]]) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-9, -9, 18, 18); ctx.restore();
+    ctx.fillStyle = '#f3e4c2'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = WZ.gold;
+  }
+}
+function wzHead(ctx, page, text, sub) {
+  const W = page.w, land = isLand(page), y = land ? 98 : 118;
+  font(ctx, land ? 44 : 52, 600, SERIF); ctx.fillStyle = WZ.ink; ctx.textAlign = 'center';
+  ctx.fillText(text, W / 2, y);
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = WZ.gold; wzStar(ctx, W / 2 - tw / 2 - 34, y - 16, 13); wzStar(ctx, W / 2 + tw / 2 + 34, y - 16, 13);
+  if (sub) { font(ctx, 17, 500, SERIF); ctx.fillStyle = WZ.soft; ctx.fillText(sub, W / 2, y + 30); }
+  ctx.textAlign = 'left';
+  const ly = y + (sub ? 52 : 30);
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 1.6; hline(ctx, 80, W / 2 - 18, ly); hline(ctx, W / 2 + 18, W - 80, ly);
+  ctx.save(); ctx.translate(W / 2, ly); ctx.rotate(Math.PI / 4); ctx.fillRect(-7, -7, 14, 14); ctx.restore();
+  return ly + 26;
+}
+const wzStack = (ctx, page, y0, secs, opt) => stack(ctx, page, WZNB, WZP, WZ.gold, y0, secs, opt);
+function potionBottle(ctx, x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.lineWidth = 3; ctx.strokeStyle = WZ.ink;
+  ctx.beginPath(); ctx.moveTo(-10, -60); ctx.lineTo(-10, -30); ctx.bezierCurveTo(-48, -18, -48, 40, 0, 44); ctx.bezierCurveTo(48, 40, 48, -18, 10, -30); ctx.lineTo(10, -60); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(122,82,200,0.55)'; ctx.fillRect(-50, 4, 100, 50); ctx.restore();
+  ctx.fillStyle = '#8a5a36'; ctx.fillRect(-13, -72, 26, 14); ctx.strokeRect(-13, -72, 26, 14);
+  ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(-14, 18, 5, 0, Math.PI * 2); ctx.arc(8, 28, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function moonRow(ctx, x, y, w) {
+  const n = 8, gap = w / n, LIT = '#f6e7c1', DARK = '#5a4128';
+  for (let i = 0; i < n; i++) {
+    const cx = x + gap / 2 + i * gap, r = Math.min(16, gap / 3), t = i / n;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = DARK; ctx.fillRect(cx - r, y - r, r * 2, r * 2);
+    ctx.fillStyle = LIT;
+    if (t < 0.5) ctx.fillRect(cx, y - r, r, r * 2); else ctx.fillRect(cx - r, y - r, r, r * 2);
+    const k = Math.cos(t * Math.PI * 2); // 1 yeni ay, 0 dördün, -1 dolunay
+    ctx.fillStyle = k > 0 ? DARK : LIT;
+    ctx.beginPath(); ctx.ellipse(cx, y, Math.abs(k) * r, r, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = WZ.soft; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, y, r, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+T.wzid = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyücü Kimliğim', 'Yıldız Kulesi Büyücülük Akademisi');
+  const W = page.w, land = isLand(page);
+  const fw = land ? 260 : 300, fh = fw * 1.25, fx = land ? 90 : (W - fw) / 2;
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 3; rrect(ctx, fx, y0 + 10, fw, fh, 140); ctx.stroke();
+  ctx.lineWidth = 1.2; ctx.setLineDash([6, 6]); rrect(ctx, fx + 12, y0 + 22, fw - 24, fh - 24, 130); ctx.stroke(); ctx.setLineDash([]);
+  font(ctx, 15, 600, SERIF); ctx.fillStyle = WZ.soft; ctx.textAlign = 'center'; ctx.fillText('fotoğrafın ya da portren', fx + fw / 2, y0 + 10 + fh / 2); ctx.textAlign = 'left';
+  const top = land ? y0 : y0 + fh + 40, x = land ? fx + fw + 60 : 80, w = (land ? W - 90 : W - 80) - x;
+  stack(ctx, { w: x + w + 60, h: page.h - 20 }, WZNB, WZP, WZ.gold, top, [
+    { t: '', k: 'fields', labels: ['BÜYÜCÜ ADIM:', 'DOĞUM GÜNÜM:', 'ASAM:', 'YARDIMCI HAYVANIM:', 'EN SEVDİĞİM BÜYÜ:', 'EN SEVDİĞİM DERS:', 'HAYALİM:'] },
+  ], { cols: 1 });
+  // mühür
+  const sx = W - 150, sy = page.h - 150;
+  ctx.fillStyle = '#9b2a2a'; ctx.beginPath();
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, r = i % 2 ? 54 : 60; ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,200,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 40, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,225,205,0.85)'; wzStar(ctx, sx, sy, 24);
+};
+T.wzlesson = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyü Dersi');
+  const W = page.w;
+  font(ctx, 16, 700); ctx.fillStyle = WZ.soft;
+  ctx.fillText('DERS:', 80, y0 + 10); ctx.fillText('TARİH:', W / 2 + 40, y0 + 10);
+  ctx.strokeStyle = WZ.line; ctx.lineWidth = 1.4; hline(ctx, 140, W / 2 + 10, y0 + 14); hline(ctx, W / 2 + 110, W - 80, y0 + 14);
+  const bx = 80, by = y0 + 40, bw = W - 160, bh = 150;
+  ctx.fillStyle = 'rgba(154,106,31,0.10)'; rrect(ctx, bx, by, bw, bh, 14); ctx.fill();
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 1.5; rrect(ctx, bx, by, bw, bh, 14); ctx.stroke();
+  font(ctx, 15, 800); ctx.fillStyle = WZ.gold; ctx.fillText('✦ BUGÜNÜN BÜYÜSÜ', bx + 18, by + 30);
+  font(ctx, 15, 700); ctx.fillStyle = WZ.soft;
+  ['ADI:', 'SÖYLENİŞİ:', 'NE İŞE YARAR:'].forEach((l, i) => { const yy = by + 66 + i * 34; ctx.fillText(l, bx + 18, yy); ctx.strokeStyle = WZ.line; hline(ctx, bx + 30 + ctx.measureText(l).width, bx + bw - 120, yy + 4); });
+  // asa hareketi kutusu
+  ctx.setLineDash([5, 5]); ctx.strokeStyle = WZ.gold; rrect(ctx, bx + bw - 104, by + 44, 88, 90, 10); ctx.stroke(); ctx.setLineDash([]);
+  font(ctx, 10, 700); ctx.fillStyle = WZ.soft; ctx.textAlign = 'center'; ctx.fillText('ASA HAREKETİ', bx + bw - 60, by + 128); ctx.textAlign = 'left';
+  const top = by + bh + 30;
+  font(ctx, 15, 800); ctx.fillStyle = WZ.gold; ctx.fillText('✦ DERS NOTLARIM', 80, top);
+  ctx.strokeStyle = WZ.line; ctx.lineWidth = 1.4;
+  for (let y = top + 44; y < page.h - 70; y += 42) hline(ctx, 80, W - 80, y);
+  ctx.strokeStyle = 'rgba(155,42,42,0.35)'; vline(ctx, 120, top + 14, page.h - 70);
+};
+T.wzpotion = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'İksir Tarifi');
+  const W = page.w, land = isLand(page);
+  potionBottle(ctx, W - 160, y0 + 110, 1.25);
+  font(ctx, 16, 700); ctx.fillStyle = WZ.soft;
+  ['İKSİRİN ADI:', 'ETKİSİ:', 'KAYNAMA SÜRESİ:', 'ZORLUK:'].forEach((l, i) => { const yy = y0 + 20 + i * 46; ctx.fillText(l, 80, yy); ctx.strokeStyle = WZ.line; ctx.lineWidth = 1.4; if (i < 3) hline(ctx, 92 + ctx.measureText(l).width, W - 260, yy + 4); });
+  ctx.fillStyle = WZ.gold; for (let i = 0; i < 5; i++) { ctx.strokeStyle = WZ.gold; ctx.lineWidth = 1.6; starShape(ctx, 200 + i * 34, y0 + 20 + 3 * 46 - 6, 13, 5.5); ctx.stroke(); }
+  const top = y0 + 230;
+  wzStack(ctx, page, top, [
+    { t: '✦ MALZEMELER', k: 'checks', w: 1 }, { t: '✦ YAPILIŞI', k: 'numbered', w: 1.25 }, { t: '✦ KAZANI KAÇ KEZ KARIŞTIR?', k: 'days', n: 14, w: 0.55 },
+  ], { cols: land ? 3 : 1 });
+};
+T.wzcreature = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyülü Yaratık Kartı');
+  const W = page.w, H = page.h, land = isLand(page);
+  const fw = land ? (W - 200) / 2 : W - 160, fh = land ? H - y0 - 80 : (H - y0) * 0.36;
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 2.5; rrect(ctx, 80, y0 + 6, fw, fh, 16); ctx.stroke();
+  ctx.lineWidth = 1; rrect(ctx, 90, y0 + 16, fw - 20, fh - 20, 10); ctx.stroke();
+  font(ctx, 15, 600, SERIF); ctx.fillStyle = WZ.soft; ctx.textAlign = 'center'; ctx.fillText('yaratığını buraya çiz', 80 + fw / 2, y0 + 6 + fh / 2); ctx.textAlign = 'left';
+  const x = land ? 80 + fw + 40 : 80, top = land ? y0 : y0 + fh + 30;
+  stack(ctx, { w: x + (land ? W - 80 - x : W - 160) + 60, h: H - 10 }, WZNB, WZP, WZ.gold, top, [
+    { t: '', k: 'fields', labels: ['ADI:', 'YAŞADIĞI YER:', 'NE YER?:'], w: 0.9 },
+    { t: '✦ TEHLİKE DERECESİ', k: 'stars', w: 0.45 }, { t: '✦ ÖZELLİKLERİ', k: 'lines', w: 0.9 }, { t: '✦ NASIL DOST OLUNUR?', k: 'lines', w: 0.8 },
+  ], { cols: 1 });
+};
+T.wzspells = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyü Kitabım', 'öğrendiğim büyüler');
+  const { rows, xs } = table(ctx, WZNB, WZP, WZ.gold, 80, y0, page.w - 160, page.h - 80 - y0,
+    [{ t: 'BÜYÜ', f: 1.4 }, { t: 'SÖYLENİŞİ', f: 1.3 }, { t: 'NE İŞE YARAR', f: 2 }, { t: 'ÖĞRENDİM', f: 0.9, center: true }], { rowH: 54, check: [3] });
+  return rows && xs;
+};
+T.wztimetable = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Ders Programı', 'DÖNEM: ______________');
+  table(ctx, WZNB, WZP, WZ.gold, 80, y0, page.w - 160, page.h - 80 - y0,
+    [{ t: 'SAAT', f: 0.7 }, ...['PZT', 'SAL', 'ÇAR', 'PER', 'CUM'].map((t) => ({ t, f: 1, center: true }))], { rowH: isLand(page) ? 70 : 90 });
+};
+T.wzmap = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyülü Harita', 'kendi büyülü dünyanı çiz');
+  const W = page.w, H = page.h;
+  ctx.strokeStyle = WZ.gold; ctx.lineWidth = 1.5; ctx.setLineDash([10, 8]); rrect(ctx, 80, y0, W - 160, H - 80 - y0, 18); ctx.stroke(); ctx.setLineDash([]);
+  // pusula gülü
+  const cx = W - 170, cy = H - 180, r = 70;
+  ctx.fillStyle = WZ.gold; ctx.strokeStyle = WZ.ink; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2, rr = i % 2 ? r * 0.55 : r;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a - 0.22) * rr * 0.32, cy + Math.sin(a - 0.22) * rr * 0.32); ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); ctx.lineTo(cx + Math.cos(a + 0.22) * rr * 0.32, cy + Math.sin(a + 0.22) * rr * 0.32); ctx.closePath();
+    ctx.fillStyle = i % 2 ? '#c9a45c' : WZ.gold; ctx.fill(); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.75, 0, Math.PI * 2); ctx.stroke();
+  font(ctx, 18, 700, SERIF); ctx.fillStyle = WZ.ink; ctx.textAlign = 'center';
+  [['K', 0, -1], ['G', 0, 1], ['D', 1, 0], ['B', -1, 0]].forEach(([t, dx, dy]) => ctx.fillText(t, cx + dx * (r + 18), cy + dy * (r + 18) + 6));
+  ctx.textAlign = 'left';
+  // küçük açıklama kutusu
+  ctx.fillStyle = 'rgba(154,106,31,0.10)'; rrect(ctx, 110, H - 250, 260, 140, 12); ctx.fill();
+  font(ctx, 14, 800); ctx.fillStyle = WZ.gold; ctx.fillText('İŞARETLER', 128, H - 222);
+  ctx.strokeStyle = WZ.line; ctx.lineWidth = 1.4; for (let i = 0; i < 3; i++) hline(ctx, 128, 350, H - 190 + i * 32);
+};
+T.wzjournal = (ctx, page) => {
+  parchment(ctx, page);
+  const y0 = wzHead(ctx, page, 'Büyülü Günlük');
+  const W = page.w;
+  font(ctx, 15, 700); ctx.fillStyle = WZ.soft; ctx.fillText('TARİH: ______________', 80, y0 + 10);
+  ctx.textAlign = 'right'; ctx.fillText('BU GECE AY:', W - 80 - 8 * 0, y0 + 10); ctx.textAlign = 'left';
+  moonRow(ctx, 80, y0 + 52, W - 160);
+  const top = y0 + 92;
+  wzStack(ctx, page, top, [
+    { t: '✦ BUGÜN BAŞIMA GELEN BÜYÜLÜ ŞEYLER', k: 'lines', w: 1.5 }, { t: '✦ ÖĞRENDİĞİM YENİ BİR ŞEY', k: 'lines', w: 0.6 }, { t: '✦ YARIN İÇİN DİLEĞİM', k: 'box', w: 0.6 },
+  ], { cols: 1 });
+};
+
 export const TEMPLATE_GROUPS = [
   { id: 'niyet', name: 'Niyet', items: [['intent', 'Niyet sayfası'], ['affirm', 'Olumlamalar'], ['m369', '3·6·9 yöntemi'], ['intent21', '21 günlük niyet'], ['vision', 'Hayal panosu']] },
   { id: 'rutin', name: 'Rutin', items: [['routine', 'Günlük rutin'], ['habit', 'Alışkanlık takibi'], ['weekroutine', 'Haftalık rutin']] },
@@ -396,6 +577,7 @@ export const TEMPLATE_GROUPS = [
   { id: 'okuma', name: 'Okuma', items: [['readlist', 'Okuma listesi'], ['bookreview', 'Kitap notları']] },
   { id: 'butce', name: 'Bütçe', items: [['budget', 'Aylık bütçe'], ['expense', 'Harcama takibi']] },
   { id: 'yemek', name: 'Yemek & alışveriş', items: [['meal', 'Haftalık yemek planı'], ['shopping', 'Alışveriş listesi']] },
+  { id: 'buyu', name: 'Büyücülük okulu', items: [['wzid', 'Büyücü kimliğim'], ['wztimetable', 'Ders programı'], ['wzlesson', 'Büyü dersi'], ['wzspells', 'Büyü kitabım'], ['wzpotion', 'İksir tarifi'], ['wzcreature', 'Büyülü yaratık kartı'], ['wzmap', 'Büyülü harita'], ['wzjournal', 'Büyülü günlük']] },
   { id: 'verim', name: 'Ders & verim', items: [['studyplan', 'Ders çalışma planı'], ['priority', 'Öncelik matrisi'], ['smart', 'SMART hedef']] },
 ];
 export const EXTRA_TEMPLATE_NAMES = Object.fromEntries(TEMPLATE_GROUPS.flatMap((g) => g.items));
@@ -419,6 +601,8 @@ export const NOTEBOOK_TYPES = [
     pages: ['mood', 'journal', 'journal', 'journal', 'journal', 'journal', 'gratitude', 'gratitude', 'monthreview'] },
   { id: 'kelime', name: 'Kelime ezberi defteri', icon: '🔤', desc: 'Kelime listesi, kelime kartları, aralıklı tekrar', cover: 'gingham',
     pages: ['vocabreview', 'vocab', 'vocab', 'vocab', 'vocab', 'vocab', 'vocabcards', 'vocabcards'] },
+  { id: 'buyu', name: 'Büyücülük okulu defteri', icon: '🪄', desc: 'Parşömen sayfalar: büyü dersi, iksir tarifi, büyülü yaratıklar, harita', cover: 'wizard',
+    pages: ['wzid', 'wztimetable', 'wzlesson', 'wzlesson', 'wzlesson', 'wzspells', 'wzpotion', 'wzpotion', 'wzcreature', 'wzcreature', 'wzmap', 'wzjournal', 'wzjournal', 'wzjournal'] },
   { id: 'okuma', name: 'Okuma defteri', icon: '📚', desc: 'Okuma listesi ve kitap notları', cover: 'leather',
     pages: ['readlist', 'bookreview', 'bookreview', 'bookreview', 'bookreview', 'lined'] },
   { id: 'butce', name: 'Bütçe defteri', icon: '💰', desc: 'Aylık bütçe ve harcama takibi', cover: 'minimal',
@@ -434,7 +618,7 @@ export const COVER_DESIGNS = [
   ['solid', 'Düz'], ['stripes', 'Çizgili'], ['dots', 'Puantiye'], ['gingham', 'Kareli'], ['floral', 'Çiçekli'], ['botanical', 'Yapraklar'],
   ['stars', 'Yıldızlı gece'], ['clouds', 'Bulutlar'], ['waves', 'Boho kemer'], ['sunset', 'Gün batımı'], ['marble', 'Mermer'],
   ['confetti', 'Konfeti'], ['leather', 'Deri & lastik'], ['minimal', 'Minimal çizgi'],
-  ['turkiye', 'Ay yıldız'], ['magic', 'Sihirli gece'], ['potion', 'Büyü kitabı'],
+  ['wizard', 'Büyücü akademisi'], ['turkiye', 'Ay yıldız'], ['magic', 'Sihirli gece'], ['potion', 'Büyü kitabı'],
 ];
 // Fotoğraf kapaklar: resimler bir kez yüklenip saklanır; yüklenince ekranlar yeniden çizilir.
 const photoCache = new Map();
@@ -472,7 +656,7 @@ function star5(ctx, cx, cy, r, rot = 0) {
 function mix(hex, to, t) {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
   const c = [16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
+  return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 }
 function rand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 export function drawCoverArt(ctx, W, H, design, color, photo) {
@@ -569,6 +753,41 @@ export function drawCoverArt(ctx, W, H, design, color, photo) {
         ctx.fillText(photo ? 'Fotoğraf yükleniyor…' : 'Fotoğraf seç', W / 2, H * 0.7);
       }
       break;
+    case 'wizard': {
+      // koyu deri, altın süsler, ortada yıldızlı madalyon
+      const base = mix('#5a1f3c', color, 0.22);
+      const g = ctx.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H / 2, H * 0.8); g.addColorStop(0, mix(base, '#ffffff', 0.12)); g.addColorStop(1, mix(base, '#000000', 0.45));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 2200; i++) { ctx.fillStyle = `rgba(0,0,0,${R() * 0.12})`; ctx.fillRect(R() * W, R() * H, 2, 2); }
+      const GOLD = '#d9b060', GOLD2 = '#f3d98f';
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 7; rrect(ctx, 46, 46, W - 92, H - 92, 20); ctx.stroke();
+      ctx.lineWidth = 2.5; rrect(ctx, 66, 66, W - 132, H - 132, 12); ctx.stroke();
+      // köşe süsleri
+      for (const [x, y, sx, sy] of [[66, 66, 1, 1], [W - 66, 66, -1, 1], [66, H - 66, 1, -1], [W - 66, H - 66, -1, -1]]) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy); ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(0, 110); ctx.bezierCurveTo(10, 50, 50, 10, 110, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(18, 70); ctx.bezierCurveTo(30, 40, 40, 30, 70, 18); ctx.stroke();
+        ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(34, 34, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      // madalyon
+      const cx = W / 2, cy = H * 0.36, r = W * 0.22;
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, r - 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = GOLD; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r + 22), cy + Math.sin(a) * (r + 22), 4, 0, Math.PI * 2); ctx.fill(); }
+      // açık kitap
+      ctx.fillStyle = GOLD2; ctx.strokeStyle = mix(base, '#000000', 0.2); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(cx, cy + 60); ctx.bezierCurveTo(cx - 50, cy + 40, cx - 100, cy + 46, cx - 120, cy + 56); ctx.lineTo(cx - 120, cy - 4); ctx.bezierCurveTo(cx - 100, cy - 14, cx - 50, cy - 20, cx, cy + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy + 60); ctx.bezierCurveTo(cx + 50, cy + 40, cx + 100, cy + 46, cx + 120, cy + 56); ctx.lineTo(cx + 120, cy - 4); ctx.bezierCurveTo(cx + 100, cy - 14, cx + 50, cy - 20, cx, cy + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // kitaptan yükselen yıldız ve hilal
+      ctx.fillStyle = GOLD2; star5(ctx, cx, cy - 70, 40, 0);
+      crescent(ctx, cx - 72, cy - 66, 22, GOLD2, mix(base, '#ffffff', 0.05));
+      ctx.fillStyle = GOLD2; for (const [dx, dy, rr] of [[70, -90, 10], [92, -48, 7], [-40, -120, 7], [40, -130, 6]]) star5(ctx, cx + dx, cy + dy, rr, 0.3);
+      // alt süs çizgisi
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(W * 0.24, H * 0.84); ctx.lineTo(W * 0.46, H * 0.84); ctx.moveTo(W * 0.54, H * 0.84); ctx.lineTo(W * 0.76, H * 0.84); ctx.stroke();
+      ctx.fillStyle = GOLD; star5(ctx, W / 2, H * 0.84, 16, 0);
+      break;
+    }
     case 'turkiye': {
       const red = '#e30a17';
       ctx.fillStyle = red; ctx.fillRect(0, 0, W, H);
@@ -618,7 +837,17 @@ export function drawCoverArt(ctx, W, H, design, color, photo) {
   ctx.restore();
 }
 // Kapakta isim etiketi
-export function drawCoverLabel(ctx, W, H, titleText, sub) {
+export function drawCoverLabel(ctx, W, H, titleText, sub, design) {
+  if (design === 'wizard') { // altın kabartma yazı
+    ctx.save(); ctx.textAlign = 'center';
+    let size = 70; font(ctx, size, 600, SERIF);
+    while (ctx.measureText(titleText).width > W * 0.7 && size > 30) { size -= 2; font(ctx, size, 600, SERIF); }
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+    const g = ctx.createLinearGradient(0, H * 0.66 - size, 0, H * 0.66); g.addColorStop(0, '#fbe7a6'); g.addColorStop(1, '#c9953f');
+    ctx.fillStyle = g; ctx.fillText(titleText, W / 2, H * 0.68);
+    if (sub) { font(ctx, 22, 700); ctx.fillStyle = '#e8c779'; ctx.fillText(sub, W / 2, H * 0.68 + 52); }
+    ctx.restore(); return;
+  }
   const bw = Math.min(W * 0.72, 640), bh = Math.max(170, H * 0.13), bx = (W - bw) / 2, by = H * 0.36;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 6;

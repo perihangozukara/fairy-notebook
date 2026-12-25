@@ -5,6 +5,10 @@ Tarayıcıda çalışır, kurulum gerekmez; Safari'de "Ana Ekrana Ekle" ile uygu
 
 **Uygulama adresi (GitHub Pages açılınca):** https://perihangozukara.github.io/fairy-notebook/
 
+## 1.8.0'da yeni
+- **Büyücülük okulu defteri** (yeni defter türü 🪄): altın süslü "Büyücü akademisi" kapağı ve parşömen sayfalar — Büyücü kimliğim, Ders programı, Büyü dersi, Büyü kitabım, İksir tarifi, Büyülü yaratık kartı, Büyülü harita, Büyülü günlük (ay evreleriyle). Bu sayfalar **+ Ekle → Sayfa** listesinde "Büyücülük okulu" grubunda da var.
+- Sihirli sticker setine parşömen, tüy kalem ve kum saati eklendi.
+
 ## 1.7.0'da yeni
 - **Fotoğraftan kapak:** Yeni defter / Yeni ajanda / ⋯ → Kapak tasarımı içinde **📷 Fotoğraftan**.
 - **Fotoğraftan sticker:** Sticker panelinde **Fotoğraftan sticker yap**: biçim (daire, kalp, yıldız, yuvarlak köşe), düz arka planı kaldırma, beyaz kenar. Yapılanlar **Benim stickerlarım** listesinde saklanır.
